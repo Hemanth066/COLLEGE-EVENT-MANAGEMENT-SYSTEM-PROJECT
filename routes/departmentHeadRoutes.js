@@ -236,6 +236,16 @@ router.get("/students/:departmentHeadId", async (req, res) => {
       }
     ]);
 
+    const certScores = await OtherCertUpload.aggregate([
+      { $match: { status: 'approved' } },
+      {
+        $group: {
+          _id: { $toUpper: { $trim: { input: "$studentPin" } } },
+          totalCertScore: { $sum: "$marksAwarded" }
+        }
+      }
+    ]);
+
     const regMap = new Map();
     const studentTotalEventMap = new Map();
     regScores.forEach(r => {
@@ -244,6 +254,13 @@ router.get("/students/:departmentHeadId", async (req, res) => {
         const sem = Number(r._id.semester) || 1;
         regMap.set(pinKey + '_' + sem, r.totalScore || 0);
         studentTotalEventMap.set(pinKey, (studentTotalEventMap.get(pinKey) || 0) + (r.totalScore || 0));
+      }
+    });
+    const studentCertMap = new Map();
+    certScores.forEach(c => {
+      if (c._id) {
+        const pinKey = String(c._id).trim().toUpperCase();
+        studentCertMap.set(pinKey, (studentCertMap.get(pinKey) || 0) + (c.totalCertScore || 0));
       }
     });
 
@@ -259,7 +276,8 @@ router.get("/students/:departmentHeadId", async (req, res) => {
         sObj['sem' + sem + 'EventScore'] = evScore;
         sObj['sem' + sem + 'TotalScore'] = baseScore + evScore;
       }
-      const calcEventScore = studentTotalEventMap.get(p1) || studentTotalEventMap.get(p2) || studentTotalEventMap.get(p3) || 0;
+      const calcEventScore = (studentTotalEventMap.get(p1) || studentTotalEventMap.get(p2) || studentTotalEventMap.get(p3) || 0)
+        + (studentCertMap.get(p1) || studentCertMap.get(p2) || studentCertMap.get(p3) || 0);
       if (calcEventScore > 0 || !sObj.eventScore) {
         sObj.eventScore = calcEventScore;
       }

@@ -2100,7 +2100,7 @@
         </div>
         <div id="ocStudentEmpty" class="empty-state" style="display:none;">
           <div class="empty-icon">📜</div>
-          <div class="empty-text">No certificates available for your branch and PIN range yet.</div>
+          <div class="empty-text">No active certificate upload window for your PIN range yet.</div>
         </div>
 
         <!-- Cards grid -->
@@ -2590,8 +2590,8 @@
           if (!pin || !branch) { window._ocFetching = false; return; }
           try {
             const res = await fetch('/api/other-certs/student/' + encodeURIComponent(pin) + '/' + encodeURIComponent(branch));
-            const certs = await res.json();
-            window._ocStudentCertsList = Array.isArray(certs) ? certs : [];
+            const data = await res.json();
+            window._ocStudentCertsList = Array.isArray(data) ? data : (Array.isArray(data.uploads) ? data.uploads : []);
             displayScores();
           } catch (e) {
             console.error('Error fetching other certs for score breakdown:', e);

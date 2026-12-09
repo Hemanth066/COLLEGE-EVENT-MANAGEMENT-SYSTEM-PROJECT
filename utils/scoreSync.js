@@ -1,6 +1,7 @@
 const Student = require('../models/Student');
 const Registration = require('../models/Registration');
 const Event = require('../models/Event');
+const OtherCertUpload = require('../models/OtherCertUpload');
 
 /**
  * Recalculate and sync eventScore in the Student collection for given student PINs or all students.
@@ -41,7 +42,14 @@ async function resyncStudentScores(pins = null) {
           pinNumber: { $in: pinRegexes }
         });
 
-        const newEventScore = regs.reduce((sum, r) => sum + (Number(r.score) || 0), 0);
+        const approvedCerts = await OtherCertUpload.find({
+          status: 'approved',
+          studentPin: { $in: pinRegexes }
+        });
+
+        const regScore = regs.reduce((sum, r) => sum + (Number(r.score) || 0), 0);
+        const certScore = approvedCerts.reduce((sum, c) => sum + (Number(c.marksAwarded) || 0), 0);
+        const newEventScore = regScore + certScore;
         if (student.eventScore !== newEventScore) {
           student.eventScore = newEventScore;
           await student.save();
@@ -54,9 +62,23 @@ async function resyncStudentScores(pins = null) {
         { $group: { _id: "$pinNumber", totalEventScore: { $sum: "$score" } } }
       ]);
 
+      const certTotals = await OtherCertUpload.aggregate([
+        { $match: { status: 'approved' } },
+        { $group: { _id: "$studentPin", totalCertScore: { $sum: "$marksAwarded" } } }
+      ]);
+
       const scoreMap = new Map();
       totals.forEach(item => {
-        if (item._id) scoreMap.set(String(item._id).trim().toUpperCase(), item.totalEventScore || 0);
+        if (item._id) {
+          const key = String(item._id).trim().toUpperCase();
+          scoreMap.set(key, (scoreMap.get(key) || 0) + (item.totalEventScore || 0));
+        }
+      });
+      certTotals.forEach(item => {
+        if (item._id) {
+          const key = String(item._id).trim().toUpperCase();
+          scoreMap.set(key, (scoreMap.get(key) || 0) + (item.totalCertScore || 0));
+        }
       });
 
       const allStudents = await Student.find({});

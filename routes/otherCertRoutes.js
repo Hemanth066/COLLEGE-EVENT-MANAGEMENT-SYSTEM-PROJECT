@@ -11,7 +11,8 @@ const Notification     = require('../models/Notification');
 
 // Base URL for serving files — set SERVER_BASE_URL in .env on Ubuntu server
 // e.g.  SERVER_BASE_URL=http://65.21.44.100:5000
-const BASE_URL = (process.env.SERVER_BASE_URL || 'http://localhost:5000').replace(/\/$/, '');
+const rawBaseUrl = (process.env.SERVER_BASE_URL || '').replace(/\/$/, '');
+const BASE_URL = (rawBaseUrl && !rawBaseUrl.includes('YOUR_UBUNTU_SERVER_IP')) ? rawBaseUrl : '';
 
 // Permanent storage directory for student-uploaded certificates
 const OTHER_CERT_DIR = path.join(__dirname, '../uploads/other-certs');
@@ -57,7 +58,17 @@ function parseDateInput(value, timeValue = null) {
 
 function isCertificateVisible(cert) {
   if (!cert || cert.status !== 'active') return false;
+  if (cert.endDate && new Date(cert.endDate) < new Date()) return false;
   return true;
+}
+
+function pinInRange(pin, pinStart, pinEnd) {
+  const s = String(pin || '').trim().toUpperCase();
+  const start = String(pinStart || '').trim().toUpperCase();
+  const end = String(pinEnd || '').trim().toUpperCase();
+  if (!start || !end) return true;
+  if (!s) return false;
+  return s >= start && s <= end;
 }
 
 // ──────────────────────────────────────────────────────────
@@ -68,14 +79,30 @@ router.post('/create', async (req, res) => {
   try {
     const { certificateName, branch, pinStart, pinEnd, marks, description,
             facultyId, facultyName, endDate, endTime } = req.body;
-    if (!certificateName || !branch || !pinStart || !pinEnd || marks === undefined || !facultyId) {
-      return res.status(400).json({ message: 'All required fields must be filled' });
+    const cleanPinStart = String(pinStart || '').trim().toUpperCase();
+    const cleanPinEnd   = String(pinEnd || '').trim().toUpperCase();
+    const finalEndDate  = parseDateInput(endDate, endTime);
+
+    if (!cleanPinStart || !cleanPinEnd || !finalEndDate || !facultyId) {
+      return res.status(400).json({ message: 'PIN Start, PIN End, End Date, and End Time are required' });
     }
-    const finalEndDate = parseDateInput(endDate, endTime);
+    if (cleanPinStart > cleanPinEnd) {
+      return res.status(400).json({ message: 'PIN Start must be less than or equal to PIN End' });
+    }
+
+    const cleanBranch = (branch && String(branch).trim()) ? String(branch).trim() : 'ALL';
+    const cleanName   = (certificateName && String(certificateName).trim()) ? String(certificateName).trim() : 'Certificate Upload Window';
+    const cleanMarks  = (marks !== undefined && marks !== null && marks !== '') ? Number(marks) : 0;
+
     const cert = await OtherCertificate.create({
-      certificateName, branch, pinStart, pinEnd,
-      marks: Number(marks), description: description || '',
-      facultyId, facultyName: facultyName || '',
+      certificateName: cleanName,
+      branch: cleanBranch,
+      pinStart: cleanPinStart,
+      pinEnd: cleanPinEnd,
+      marks: Number.isNaN(cleanMarks) ? 0 : cleanMarks,
+      description: description || '',
+      facultyId,
+      facultyName: facultyName || '',
       startDate: new Date(),
       endDate: finalEndDate,
       extendDate: finalEndDate
@@ -83,32 +110,28 @@ router.post('/create', async (req, res) => {
 
     // Notify eligible students
     try {
-      const eligibleStudents = await Student.find({ branch: new RegExp(`^${branch}$`, 'i') });
+      const studentQuery = cleanBranch.toUpperCase() === 'ALL'
+        ? {}
+        : { branch: new RegExp(`^${cleanBranch}$`, 'i') };
+      const eligibleStudents = await Student.find(studentQuery);
       const notifs = eligibleStudents
         .filter(s => {
           const pin = s.pinNumber || s.studentId || s.username || '';
-          if (!pinStart || !pinEnd) return true;
-          return pin >= pinStart && pin <= pinEnd;
+          return pinInRange(pin, cleanPinStart, cleanPinEnd);
         })
         .map(s => ({
           type: 'certificate',
-          title: '📜 New Certificate Opportunity Activated',
-          message: `Faculty ${cert.facultyName || ''} activated "${cert.certificateName}" (+${cert.marks} marks). Upload your certificate for verification!`,
+          title: '📜 Certificate Upload Activated',
+          message: `Faculty ${cert.facultyName || ''} activated certificate upload for PIN ${cleanPinStart} – ${cleanPinEnd}. Enter your certificate name and upload your file before the deadline!`,
           pinNumber: s.pinNumber || s.studentId || s.username
         }));
 
       if (notifs.length > 0) await Notification.insertMany(notifs);
-      else await Notification.create({
-        type: 'certificate',
-        title: '📜 New Certificate Opportunity Activated',
-        message: `Faculty ${cert.facultyName || ''} activated "${cert.certificateName}" (+${cert.marks} marks) for ${branch} branch.`,
-        pinNumber: null
-      });
     } catch (notifErr) {
       console.error('Notification error:', notifErr);
     }
 
-    res.json({ message: 'Certificate activated successfully ✅', certificate: cert });
+    res.json({ message: 'Certificate upload activated successfully ✅', certificate: cert });
   } catch (err) {
     res.status(500).json({ message: 'Server Error: ' + err.message });
   }
@@ -153,16 +176,19 @@ router.post('/extend/:certId', async (req, res) => {
     await cert.save();
 
     try {
-      const eligibleStudents = await Student.find({ branch: new RegExp(`^${cert.branch}$`, 'i') });
+      const studentQuery = (!cert.branch || /^all$/i.test(cert.branch))
+        ? {}
+        : { branch: new RegExp(`^${cert.branch}$`, 'i') };
+      const eligibleStudents = await Student.find(studentQuery);
       const notifs = eligibleStudents
         .filter(s => {
           const pin = s.pinNumber || s.studentId || s.username || '';
-          return pin >= cert.pinStart && pin <= cert.pinEnd;
+          return pinInRange(pin, cert.pinStart, cert.pinEnd);
         })
         .map(s => ({
           type: 'certificate',
           title: '⏰ Certificate Deadline Extended',
-          message: `Upload deadline for "${cert.certificateName}" has been extended.`,
+          message: `Certificate upload deadline for PIN ${cert.pinStart} – ${cert.pinEnd} has been extended.`,
           pinNumber: s.pinNumber || s.studentId || s.username
         }));
       if (notifs.length > 0) await Notification.insertMany(notifs);
@@ -209,6 +235,22 @@ router.post('/delete/:certId', deleteCertHandler);
 //  FACULTY — VERIFICATION: list uploads for a certificate
 // ──────────────────────────────────────────────────────────
 
+router.get('/uploads/faculty/:facultyId', async (req, res) => {
+  try {
+    const fId = (req.params.facultyId || '').trim();
+    let certQuery = {};
+    if (fId && !['all', 'undefined', 'null'].includes(fId.toLowerCase())) {
+      certQuery = { $or: [{ facultyId: fId }, { facultyId: new RegExp(`^${fId}$`, 'i') }] };
+    }
+    const certs = await OtherCertificate.find(certQuery, '_id');
+    const certIds = certs.map(c => c._id);
+    if (!certIds.length) return res.json([]);
+    res.json(await OtherCertUpload.find({ certificateId: { $in: certIds } }).sort({ uploadedAt: -1 }));
+  } catch (err) {
+    res.status(500).json({ message: 'Server Error' });
+  }
+});
+
 router.get('/uploads/:certId', async (req, res) => {
   try {
     let query = { certificateId: req.params.certId };
@@ -226,25 +268,38 @@ router.post('/approve/:uploadId', async (req, res) => {
     if (upload.status === 'approved') return res.status(400).json({ message: 'Already approved' });
 
     const cert = await OtherCertificate.findById(upload.certificateId);
-    const marks = cert ? cert.marks : 0;
+    const rawMarks = req.body ? req.body.marks : undefined;
+    let marks;
+    if (rawMarks !== undefined && rawMarks !== null && String(rawMarks).trim() !== '') {
+      marks = Number(rawMarks);
+    } else if (cert && cert.marks > 0) {
+      marks = Number(cert.marks);
+    } else {
+      return res.status(400).json({ message: 'Please enter valid marks before approving' });
+    }
+
+    if (!Number.isFinite(marks) || marks < 0) {
+      return res.status(400).json({ message: 'Marks must be a valid non-negative number' });
+    }
 
     upload.status       = 'approved';
     upload.marksAwarded = marks;
     upload.reviewedAt   = new Date();
     await upload.save();
 
-    const student = await Student.findOne({ pinNumber: upload.studentPin });
+    const pinRegex = new RegExp(`^${String(upload.studentPin || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    const student = await Student.findOne({ $or: [{ pinNumber: pinRegex }, { studentId: pinRegex }, { username: pinRegex }] });
     if (student) { student.eventScore = (student.eventScore || 0) + marks; await student.save(); }
 
     try {
       await Notification.create({
         type: 'certificate', title: '✅ Other Certificate Approved!',
-        message: `Your uploaded certificate for "${upload.certificateName || (cert ? cert.certificateName : 'Certificate')}" has been approved! +${marks} marks added.`,
+        message: `Your uploaded certificate "${upload.certificateName || 'Certificate'}" has been approved! +${marks} marks added.`,
         pinNumber: upload.studentPin
       });
     } catch(e) {}
 
-    res.json({ message: `Approved ✅ — ${marks} marks added to student's score` });
+    res.json({ message: `Approved ✅ — ${marks} marks added to student's score`, upload });
   } catch (err) {
     res.status(500).json({ message: 'Server Error: ' + err.message });
   }
@@ -254,11 +309,26 @@ router.post('/reject/:uploadId', async (req, res) => {
   try {
     const upload = await OtherCertUpload.findById(req.params.uploadId);
     if (!upload) return res.status(404).json({ message: 'Upload not found' });
-    upload.status = 'rejected'; upload.reviewedAt = new Date(); await upload.save();
+
+    const prevMarks = upload.status === 'approved' ? (Number(upload.marksAwarded) || 0) : 0;
+    upload.status = 'rejected';
+    upload.marksAwarded = 0;
+    upload.reviewedAt = new Date();
+    await upload.save();
+
+    if (prevMarks > 0) {
+      const pinRegex = new RegExp(`^${String(upload.studentPin || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+      const student = await Student.findOne({ $or: [{ pinNumber: pinRegex }, { studentId: pinRegex }, { username: pinRegex }] });
+      if (student) {
+        student.eventScore = Math.max(0, (student.eventScore || 0) - prevMarks);
+        await student.save();
+      }
+    }
+
     try {
       await Notification.create({
         type: 'certificate', title: '❌ Other Certificate Rejected',
-        message: `Your uploaded certificate for "${upload.certificateName || 'Certificate'}" was rejected by faculty.`,
+        message: `Your uploaded certificate "${upload.certificateName || 'Certificate'}" was rejected by faculty.`,
         pinNumber: upload.studentPin
       });
     } catch(e) {}
@@ -269,24 +339,26 @@ router.post('/reject/:uploadId', async (req, res) => {
 });
 
 // ──────────────────────────────────────────────────────────
-//  STUDENT — fetch eligible certificates
+//  STUDENT — fetch eligible active windows & student uploads
 // ──────────────────────────────────────────────────────────
 
 router.get('/student/:pin/:branch', async (req, res) => {
   try {
     const pin    = (req.params.pin    || '').trim();
     const branch = (req.params.branch || '').trim();
+    const pinEscaped = pin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pinRegex = new RegExp(`^${pinEscaped}$`, 'i');
 
-    const studentUploads = await OtherCertUpload.find({ studentPin: new RegExp(`^${pin}$`, 'i') });
-    const uploadedCertIds = studentUploads.map(u => u.certificateId);
+    const studentUploads = await OtherCertUpload.find({ studentPin: pinRegex }).sort({ uploadedAt: -1 });
+    const uploadedCertIds = studentUploads.map(u => u.certificateId).filter(Boolean);
 
-    const allCerts = await OtherCertificate.find({
+    const candidateCerts = await OtherCertificate.find({
       $or: [
         { _id: { $in: uploadedCertIds } },
         {
           status: 'active',
           $or: [
-            { branch: new RegExp(`^${branch}$`, 'i') },
+            { branch: new RegExp(`^${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
             { branch: /^all$/i },
             { branch: '' },
             { branch: { $exists: false } }
@@ -295,35 +367,28 @@ router.get('/student/:pin/:branch', async (req, res) => {
       ]
     }).sort({ createdAt: -1 });
 
+    const certById = new Map(candidateCerts.map(c => [c._id.toString(), c]));
     const now = new Date();
-    const eligible = [];
-    for (const cert of allCerts) {
-      const existing = studentUploads.find(u => u.certificateId.toString() === cert._id.toString());
-      if (existing) {
-        eligible.push({ cert, existing });
-      } else if (isCertificateVisible(cert)) {
-        let pinMatch = true;
-        if (cert.pinStart && cert.pinEnd && cert.pinStart.trim() && cert.pinEnd.trim()) {
-          const s = pin.toUpperCase();
-          pinMatch = s >= cert.pinStart.trim().toUpperCase() && s <= cert.pinEnd.trim().toUpperCase();
-        }
-        if (pinMatch) eligible.push({ cert, existing: null });
-      }
-    }
 
-    const result = eligible.map(({ cert, existing }) => {
-      const certObj = cert.toObject ? cert.toObject() : cert;
+    const activeWindows = candidateCerts
+      .filter(cert => isCertificateVisible(cert) && pinInRange(pin, cert.pinStart, cert.pinEnd))
+      .map(cert => cert.toObject());
+
+    const uploads = studentUploads.map(u => {
+      const parentCert = u.certificateId ? certById.get(u.certificateId.toString()) : null;
+      const isWindowExpired = parentCert && parentCert.endDate ? new Date(parentCert.endDate) < now : false;
       return {
-        ...certObj,
-        uploadStatus:  existing ? existing.status           : null,
-        uploadId:      existing ? existing._id              : null,
-        fileUrl:       existing ? existing.fileUrl          : null,
-        marksAwarded:  existing ? (existing.marksAwarded || certObj.marks || 0) : 0,
-        isExpired:     certObj.endDate ? new Date(certObj.endDate) < now : false
+        ...u.toObject(),
+        uploadId: u._id,
+        uploadStatus: u.status,
+        marksAwarded: u.marksAwarded || 0,
+        endDate: parentCert ? parentCert.endDate : null,
+        facultyName: parentCert ? parentCert.facultyName : '',
+        isWindowExpired
       };
     });
 
-    res.json(result);
+    res.json({ activeWindows, uploads });
   } catch (err) {
     console.error('Error fetching student certificates:', err);
     res.status(500).json({ message: 'Server Error: ' + err.message });
@@ -343,9 +408,11 @@ router.post('/upload/:certId', (req, res, next) => {
   });
 }, async (req, res) => {
   try {
-    const { studentPin, studentName, branch } = req.body;
-    if (!studentPin || !req.file) {
-      return res.status(400).json({ message: 'Student PIN and certificate file are required' });
+    const { studentPin, studentName, branch, certificateName, reuploadId } = req.body;
+    const cleanCertName = String(certificateName || '').trim();
+    if (!studentPin || !cleanCertName || !req.file) {
+      if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: 'Student PIN, certificate name, and certificate file are required' });
     }
 
     if (req.file.size > 2 * 1024 * 1024) {
@@ -356,7 +423,7 @@ router.post('/upload/:certId', (req, res, next) => {
     const cert = await OtherCertificate.findById(req.params.certId);
     if (!cert) {
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-      return res.status(404).json({ message: 'Certificate not found' });
+      return res.status(404).json({ message: 'Certificate upload window not found' });
     }
 
     if (!isCertificateVisible(cert)) {
@@ -364,40 +431,45 @@ router.post('/upload/:certId', (req, res, next) => {
       return res.status(403).json({ message: 'This certificate upload window is closed. Please contact the faculty to extend the date.' });
     }
 
-    const existing = await OtherCertUpload.findOne({ certificateId: req.params.certId, studentPin });
-    if (existing && existing.status === 'approved') {
+    if (!pinInRange(studentPin, cert.pinStart, cert.pinEnd)) {
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-      return res.status(400).json({ message: 'Already approved — cannot re-upload' });
-    }
-    if (existing && existing.status === 'pending') {
-      if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-      return res.status(400).json({ message: 'Already uploaded — waiting for verification' });
-    }
-
-    // If re-uploading after rejection, delete old file
-    if (existing && existing.fileName) {
-      const oldPath = path.join(OTHER_CERT_DIR, existing.fileName);
-      if (fs.existsSync(oldPath)) { try { fs.unlinkSync(oldPath); } catch(e) {} }
+      return res.status(403).json({ message: 'Your PIN is not within the eligible PIN range for this certificate window.' });
     }
 
     // File is already saved on disk by multer — build the public URL
     const savedFilename = path.basename(req.file.path);
     const fileUrl = `${BASE_URL}/uploads/other-certs/${savedFilename}`;
 
-    if (existing) {
-      existing.fileUrl    = fileUrl;
-      existing.fileName   = savedFilename;
-      existing.status     = 'pending';
-      existing.uploadedAt = new Date();
-      existing.reviewedAt = null;
-      await existing.save();
-    } else {
-      await OtherCertUpload.create({
+    let savedUpload = null;
+    if (reuploadId && mongoose.Types.ObjectId.isValid(reuploadId)) {
+      const existing = await OtherCertUpload.findOne({ _id: reuploadId, studentPin: new RegExp(`^${studentPin.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+      if (existing) {
+        if (existing.status === 'approved') {
+          if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+          return res.status(400).json({ message: 'Already approved — cannot re-upload' });
+        }
+        if (existing.fileName) {
+          const oldPath = path.join(OTHER_CERT_DIR, existing.fileName);
+          if (fs.existsSync(oldPath)) { try { fs.unlinkSync(oldPath); } catch(e) {} }
+        }
+        existing.certificateName = cleanCertName;
+        existing.fileUrl    = fileUrl;
+        existing.fileName   = savedFilename;
+        existing.status     = 'pending';
+        existing.marksAwarded = 0;
+        existing.uploadedAt = new Date();
+        existing.reviewedAt = null;
+        savedUpload = await existing.save();
+      }
+    }
+
+    if (!savedUpload) {
+      savedUpload = await OtherCertUpload.create({
         certificateId:   cert._id,
-        certificateName: cert.certificateName,
-        studentPin,
+        certificateName: cleanCertName,
+        studentPin:      studentPin.trim(),
         studentName:     studentName || '',
-        branch:          branch || cert.branch,
+        branch:          branch || cert.branch || '',
         fileUrl,
         fileName:        savedFilename
       });
@@ -408,13 +480,13 @@ router.post('/upload/:certId', (req, res, next) => {
       if (cert.facultyId) {
         await Notification.create({
           type: 'certificate', title: '📥 New Certificate Uploaded',
-          message: `Student ${studentName || 'Student'} (${studentPin}) uploaded "${cert.certificateName}" for verification.`,
+          message: `Student ${studentName || 'Student'} (${studentPin}) uploaded "${cleanCertName}" for verification.`,
           facultyId: String(cert.facultyId), pinNumber: null
         });
       }
     } catch(e) {}
 
-    res.json({ message: 'Certificate uploaded successfully. Waiting for faculty verification.' });
+    res.json({ message: 'Certificate uploaded successfully. Waiting for faculty verification.', upload: savedUpload });
   } catch (err) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     res.status(500).json({ message: 'Upload failed: ' + err.message });
