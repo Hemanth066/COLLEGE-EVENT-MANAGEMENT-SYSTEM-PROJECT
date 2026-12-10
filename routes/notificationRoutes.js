@@ -39,38 +39,40 @@ router.get('/', async (req, res) => {
   }
 });
 
+async function getFacultyMatchedIds(fid) {
+  const Faculty = require('../models/Faculty');
+  const mongoose = require('mongoose');
+
+  let faculty = null;
+  if (mongoose.Types.ObjectId.isValid(fid)) {
+    try { faculty = await Faculty.findById(fid); } catch(e) {}
+  }
+  if (!faculty) {
+    try { faculty = await Faculty.findOne({ facultyId: fid }); } catch(e) {}
+  }
+  if (!faculty) {
+    try { faculty = await Faculty.findOne({ username: fid }); } catch(e) {}
+  }
+
+  const matchedIds = [fid];
+  if (faculty) {
+    if (faculty._id) matchedIds.push(String(faculty._id));
+    if (faculty.facultyId) matchedIds.push(String(faculty.facultyId));
+    if (faculty.username) matchedIds.push(String(faculty.username));
+  }
+  return [...new Set(matchedIds)];
+}
+
 // GET /api/notifications/faculty/:facultyId — faculty-specific notifications
 router.get('/faculty/:facultyId', async (req, res) => {
   try {
     const { since } = req.query;
     const fid = String(req.params.facultyId).trim();
-    const Faculty = require('../models/Faculty');
-    const mongoose = require('mongoose');
-
-    let faculty = null;
-    if (mongoose.Types.ObjectId.isValid(fid)) {
-      try { faculty = await Faculty.findById(fid); } catch(e) {}
-    }
-    if (!faculty) {
-      try { faculty = await Faculty.findOne({ facultyId: fid }); } catch(e) {}
-    }
-    if (!faculty) {
-      try { faculty = await Faculty.findOne({ username: fid }); } catch(e) {}
-    }
-
-    const matchedIds = [fid];
-    if (faculty) {
-      if (faculty._id) matchedIds.push(String(faculty._id));
-      if (faculty.facultyId) matchedIds.push(String(faculty.facultyId));
-      if (faculty.username) matchedIds.push(String(faculty.username));
-    }
+    const matchedIds = await getFacultyMatchedIds(fid);
 
     const filter = {
       dismissedByFaculty: { $nin: matchedIds }, // Exclude notifications dismissed by this faculty
-      $or: [
-        { facultyId: { $in: matchedIds } },
-        { type: 'new_registration' }
-      ]
+      facultyId: { $in: matchedIds }
     };
 
     if (since) filter.createdAt = { $gt: new Date(since) };
@@ -118,31 +120,12 @@ router.delete('/student/:pinNumber', async (req, res) => {
 router.delete('/faculty/:facultyId', async (req, res) => {
   try {
     const fid = String(req.params.facultyId).trim();
-    const Faculty = require('../models/Faculty');
-    const mongoose = require('mongoose');
-
-    let faculty = null;
-    if (mongoose.Types.ObjectId.isValid(fid)) {
-      try { faculty = await Faculty.findById(fid); } catch(e) {}
-    }
-    if (!faculty) {
-      try { faculty = await Faculty.findOne({ facultyId: fid }); } catch(e) {}
-    }
-
-    const matchedIds = [fid];
-    if (faculty) {
-      if (faculty._id) matchedIds.push(String(faculty._id));
-      if (faculty.facultyId) matchedIds.push(String(faculty.facultyId));
-      if (faculty.username) matchedIds.push(String(faculty.username));
-    }
+    const matchedIds = await getFacultyMatchedIds(fid);
 
     await Notification.updateMany(
       {
         dismissedByFaculty: { $nin: matchedIds },
-        $or: [
-          { facultyId: { $in: matchedIds } },
-          { type: 'new_registration' }
-        ]
+        facultyId: { $in: matchedIds }
       },
       { $addToSet: { dismissedByFaculty: { $each: matchedIds } } }
     );
