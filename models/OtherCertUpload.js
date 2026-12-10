@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const otherCertUploadSchema = new mongoose.Schema({
   certificateId:   { type: mongoose.Schema.Types.ObjectId, ref: 'OtherCertificate', required: true },
   certificateName: { type: String, required: true },
+  semester:        { type: Number, default: null, min: 1, max: 8 },
   studentPin:      { type: String, required: true },
   studentName:     { type: String, default: '' },
   branch:          { type: String, default: '' },

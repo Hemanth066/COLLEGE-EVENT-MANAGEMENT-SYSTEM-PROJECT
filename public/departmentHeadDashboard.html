@@ -2789,22 +2789,22 @@
               <span class="count-badge" style="background:#e8f5e9;color:#2e7d32;">${events.reduce((a,r)=>a+(r.score||0),0)} pts</span>
             </div>
         `;
+        // Update semester summary cards with live server proof
+        if (sum && sum.semEventScores) {
+          for (let s = 1; s <= 8; s++) {
+            const liveEv = Number(sum.semEventScores[s]) || 0;
+            const liveBase = Number(sum['sem' + s + 'Score']) || 0;
+            const liveTot = liveBase + liveEv;
+            const valEl = document.getElementById(`hodProofSemVal${s}`);
+            const descEl = document.getElementById(`hodProofSemDesc${s}`);
+            if (valEl) valEl.textContent = liveTot;
+            if (descEl) descEl.textContent = `Semester ${s} Score`;
+          }
+        }
+
         if (events.length === 0) {
           evHtml += `<div class="proof-empty-hint"><div style="font-size:22px;margin-bottom:6px;">📭</div>No event attendance records found.</div>`;
         } else {
-          // Update semester summary cards with live server proof
-          if (sum && sum.semEventScores) {
-            for (let s = 1; s <= 8; s++) {
-              const liveEv = Number(sum.semEventScores[s]) || 0;
-              const liveBase = Number(sum['sem' + s + 'Score']) || 0;
-              const liveTot = liveBase + liveEv;
-              const valEl = document.getElementById(`hodProofSemVal${s}`);
-              const descEl = document.getElementById(`hodProofSemDesc${s}`);
-              if (valEl) valEl.textContent = liveTot;
-              if (descEl) descEl.textContent = `Semester ${s} Score`;
-            }
-          }
-
           evHtml += `<div style="overflow-x:auto;"><table class="proof-table"><thead><tr><th>S.NO</th><th>Event</th><th>Semester</th><th>Category</th><th>Date</th><th>Score</th><th>Certificate</th></tr></thead><tbody>`;
           events.forEach((ev, i) => {
             const d = ev.date ? new Date(ev.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
@@ -2827,13 +2827,14 @@
         if (certs.length === 0) {
           evHtml += `<div class="proof-empty-hint"><div style="font-size:22px;margin-bottom:6px;">📭</div>No external certificates uploaded.</div>`;
         } else {
-          evHtml += `<div style="overflow-x:auto;"><table class="proof-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th></tr></thead><tbody>`;
+          evHtml += `<div style="overflow-x:auto;"><table class="proof-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Semester</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th></tr></thead><tbody>`;
           certs.forEach((c, i) => {
             const d = c.uploadedAt ? new Date(c.uploadedAt).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
             let badge = '<span class="badge badge-gold" style="font-size:11px;">Pending</span>';
             if (c.status==='approved') badge='<span class="badge badge-green" style="font-size:11px;">✅ Approved</span>';
             else if (c.status==='rejected') badge='<span class="badge badge-red" style="font-size:11px;">❌ Rejected</span>';
-            evHtml += `<tr><td>${i+1}</td><td><strong>${c.certificateName||'Certificate'}</strong></td><td style="font-size:12px;">${d}</td><td>${badge}</td><td><strong style="color:${c.marksAwarded?'var(--green)':'var(--muted)'}">${c.marksAwarded||0} marks</strong></td><td><button onclick="openOtherCertProof(event,'${c.uploadId}','${encodeURIComponent(c.fileUrl||'')}','${encodeURIComponent(c.certificateName||'Certificate')}')" class="proof-link-btn">📄 View</button></td></tr>`;
+            const semBadge = c.semester ? `<span class="badge blue" style="font-size:11px;font-weight:700;">Sem ${c.semester}</span>` : '—';
+            evHtml += `<tr><td>${i+1}</td><td><strong>${c.certificateName||'Certificate'}</strong></td><td>${semBadge}</td><td style="font-size:12px;">${d}</td><td>${badge}</td><td><strong style="color:${c.marksAwarded?'var(--green)':'var(--muted)'}">${c.marksAwarded||0} marks</strong></td><td><button onclick="openOtherCertProof(event,'${c.uploadId}','${encodeURIComponent(c.fileUrl||'')}','${encodeURIComponent(c.certificateName||'Certificate')}')" class="proof-link-btn">📄 View</button></td></tr>`;
           });
           evHtml += `</tbody></table></div>`;
         }

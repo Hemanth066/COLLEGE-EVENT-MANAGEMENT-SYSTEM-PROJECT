@@ -78,13 +78,14 @@ function pinInRange(pin, pinStart, pinEnd) {
 router.post('/create', async (req, res) => {
   try {
     const { certificateName, branch, pinStart, pinEnd, marks, description,
-            facultyId, facultyName, endDate, endTime } = req.body;
+            facultyId, facultyName, endDate, endTime, semester } = req.body;
     const cleanPinStart = String(pinStart || '').trim().toUpperCase();
     const cleanPinEnd   = String(pinEnd || '').trim().toUpperCase();
     const finalEndDate  = parseDateInput(endDate, endTime);
+    const semNum        = Number(semester);
 
-    if (!cleanPinStart || !cleanPinEnd || !finalEndDate || !facultyId) {
-      return res.status(400).json({ message: 'PIN Start, PIN End, End Date, and End Time are required' });
+    if (!cleanPinStart || !cleanPinEnd || !finalEndDate || !facultyId || !Number.isInteger(semNum) || semNum < 1 || semNum > 8) {
+      return res.status(400).json({ message: 'PIN Start, PIN End, Semester (1-8), End Date, and End Time are required' });
     }
     if (cleanPinStart > cleanPinEnd) {
       return res.status(400).json({ message: 'PIN Start must be less than or equal to PIN End' });
@@ -99,6 +100,7 @@ router.post('/create', async (req, res) => {
       branch: cleanBranch,
       pinStart: cleanPinStart,
       pinEnd: cleanPinEnd,
+      semester: semNum,
       marks: Number.isNaN(cleanMarks) ? 0 : cleanMarks,
       description: description || '',
       facultyId,
@@ -122,7 +124,7 @@ router.post('/create', async (req, res) => {
         .map(s => ({
           type: 'certificate',
           title: '📜 Certificate Upload Activated',
-          message: `Faculty ${cert.facultyName || ''} activated certificate upload for PIN ${cleanPinStart} – ${cleanPinEnd}. Enter your certificate name and upload your file before the deadline!`,
+          message: `Faculty ${cert.facultyName || ''} activated Sem ${semNum} certificate upload for PIN ${cleanPinStart} – ${cleanPinEnd}. Enter your certificate name and upload your file before the deadline!`,
           pinNumber: s.pinNumber || s.studentId || s.username
         }));
 
@@ -242,10 +244,18 @@ router.get('/uploads/faculty/:facultyId', async (req, res) => {
     if (fId && !['all', 'undefined', 'null'].includes(fId.toLowerCase())) {
       certQuery = { $or: [{ facultyId: fId }, { facultyId: new RegExp(`^${fId}$`, 'i') }] };
     }
-    const certs = await OtherCertificate.find(certQuery, '_id');
+    const certs = await OtherCertificate.find(certQuery, '_id semester');
     const certIds = certs.map(c => c._id);
     if (!certIds.length) return res.json([]);
-    res.json(await OtherCertUpload.find({ certificateId: { $in: certIds } }).sort({ uploadedAt: -1 }));
+    const semByCertId = new Map(certs.map(c => [c._id.toString(), c.semester || null]));
+    const uploads = await OtherCertUpload.find({ certificateId: { $in: certIds } }).sort({ uploadedAt: -1 });
+    res.json(uploads.map(u => {
+      const obj = u.toObject();
+      if (!obj.semester && obj.certificateId) {
+        obj.semester = semByCertId.get(obj.certificateId.toString()) || null;
+      }
+      return obj;
+    }));
   } catch (err) {
     res.status(500).json({ message: 'Server Error' });
   }
@@ -255,7 +265,14 @@ router.get('/uploads/:certId', async (req, res) => {
   try {
     let query = { certificateId: req.params.certId };
     if (['all', 'undefined', 'null'].includes(req.params.certId)) query = {};
-    res.json(await OtherCertUpload.find(query).sort({ uploadedAt: -1 }));
+    const uploads = await OtherCertUpload.find(query).populate('certificateId', 'semester').sort({ uploadedAt: -1 });
+    res.json(uploads.map(u => {
+      const obj = u.toObject();
+      const parentSem = obj.certificateId && typeof obj.certificateId === 'object' ? obj.certificateId.semester : null;
+      if (obj.certificateId && typeof obj.certificateId === 'object') obj.certificateId = obj.certificateId._id;
+      if (!obj.semester && parentSem) obj.semester = parentSem;
+      return obj;
+    }));
   } catch (err) {
     res.status(500).json({ message: 'Server Error' });
   }
@@ -284,6 +301,7 @@ router.post('/approve/:uploadId', async (req, res) => {
 
     upload.status       = 'approved';
     upload.marksAwarded = marks;
+    if (!upload.semester && cert && cert.semester) upload.semester = cert.semester;
     upload.reviewedAt   = new Date();
     await upload.save();
 
@@ -382,6 +400,7 @@ router.get('/student/:pin/:branch', async (req, res) => {
         uploadId: u._id,
         uploadStatus: u.status,
         marksAwarded: u.marksAwarded || 0,
+        semester: u.semester || (parentCert ? parentCert.semester : null) || null,
         endDate: parentCert ? parentCert.endDate : null,
         facultyName: parentCert ? parentCert.facultyName : '',
         isWindowExpired
@@ -453,6 +472,7 @@ router.post('/upload/:certId', (req, res, next) => {
           if (fs.existsSync(oldPath)) { try { fs.unlinkSync(oldPath); } catch(e) {} }
         }
         existing.certificateName = cleanCertName;
+        existing.semester   = cert.semester || existing.semester || null;
         existing.fileUrl    = fileUrl;
         existing.fileName   = savedFilename;
         existing.status     = 'pending';
@@ -467,6 +487,7 @@ router.post('/upload/:certId', (req, res, next) => {
       savedUpload = await OtherCertUpload.create({
         certificateId:   cert._id,
         certificateName: cleanCertName,
+        semester:        cert.semester || null,
         studentPin:      studentPin.trim(),
         studentName:     studentName || '',
         branch:          branch || cert.branch || '',

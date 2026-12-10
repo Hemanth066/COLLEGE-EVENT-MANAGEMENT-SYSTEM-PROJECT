@@ -90,6 +90,7 @@ function ocBuildSubmitCard(win) {
           '<div class="uc-title">Submit Certificate</div>' +
           '<div class="uc-meta">' +
             '<span class="uc-pill uc-pill-green">🟢 Active Window</span>' +
+            (win.semester ? '<span class="uc-pill">📘 Sem ' + win.semester + '</span>' : '') +
             '<span class="uc-pill">📌 ' + ocEscapeHtml(win.pinStart) + ' – ' + ocEscapeHtml(win.pinEnd) + '</span>' +
           '</div>' +
         '</div>' +
@@ -154,6 +155,7 @@ function ocBuildUploadCard(cert) {
         '<div style="flex:1; min-width:0;">' +
           '<div class="uc-title">' + ocEscapeHtml(cert.certificateName || 'Certificate') + '</div>' +
           '<div class="uc-meta">' +
+            (cert.semester ? '<span class="uc-pill">📘 Sem ' + cert.semester + '</span>' : '') +
             (cert.uploadStatus === 'approved'
               ? '<span class="uc-pill uc-pill-green">🏆 +' + marksText + ' marks</span>'
               : '<span class="uc-pill">' + st.text + '</span>') +

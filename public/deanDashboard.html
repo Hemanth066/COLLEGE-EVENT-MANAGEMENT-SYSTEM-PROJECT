@@ -3058,15 +3058,17 @@
         if (certs.length === 0) {
           html += `<div style="text-align:center;padding:22px;color:#6B7280;font-size:13px;"><div style="font-size:22px;margin-bottom:6px;">📭</div>No external certificates uploaded.</div>`;
         } else {
-          html += `<div style="overflow-x:auto;"><table class="dp-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th></tr></thead><tbody>`;
+          html += `<div style="overflow-x:auto;"><table class="dp-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Semester</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th></tr></thead><tbody>`;
           certs.forEach((c, i) => {
             const cDate = c.uploadedAt ? new Date(c.uploadedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
             let badge = `<span style="background:rgba(255,193,7,0.15);color:#d97706;border:1px solid rgba(255,193,7,0.3);padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;">Pending</span>`;
             if (c.status === 'approved') badge = `<span style="background:rgba(46,125,50,0.1);color:#2e7d32;border:1px solid rgba(46,125,50,0.25);padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;">✅ Approved</span>`;
             else if (c.status === 'rejected') badge = `<span style="background:rgba(239,68,68,0.1);color:#dc2626;border:1px solid rgba(239,68,68,0.25);padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;">❌ Rejected</span>`;
+            const semBadge = c.semester ? `<span class="badge blue" style="font-size:11px;font-weight:700;">Sem ${c.semester}</span>` : '—';
             html += `<tr>
               <td>${i + 1}</td>
               <td><strong>${c.certificateName || 'Certificate'}</strong></td>
+              <td>${semBadge}</td>
               <td style="font-size:12px;">${cDate}</td>
               <td>${badge}</td>
               <td><strong style="color:${c.marksAwarded ? '#2e7d32' : '#6B7280'}">${c.marksAwarded || 0} marks</strong></td>

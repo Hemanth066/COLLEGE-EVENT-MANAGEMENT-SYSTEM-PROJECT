@@ -6,6 +6,7 @@ const otherCertSchema = new mongoose.Schema({
   branch:          { type: String, default: 'ALL' },
   pinStart:        { type: String, required: true },
   pinEnd:          { type: String, required: true },
+  semester:        { type: Number, default: 1, min: 1, max: 8 },
   marks:           { type: Number, default: 0 },
   description:     { type: String, default: '' },
   status:          { type: String, enum: ['active', 'inactive'], default: 'active' },

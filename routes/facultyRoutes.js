@@ -384,7 +384,7 @@ router.get("/branch-students/:facultyId", async (req, res) => {
       { $match: { status: 'approved' } },
       {
         $group: {
-          _id: { $toUpper: { $trim: { input: "$studentPin" } } },
+          _id: { pin: { $toUpper: { $trim: { input: "$studentPin" } } }, semester: "$semester" },
           totalCertScore: { $sum: "$marksAwarded" }
         }
       }
@@ -396,15 +396,20 @@ router.get("/branch-students/:facultyId", async (req, res) => {
       if (r._id && r._id.pin) {
         const pinKey = String(r._id.pin).trim().toUpperCase();
         const sem = Number(r._id.semester) || 1;
-        regMap.set(`${pinKey}_${sem}`, r.totalScore || 0);
+        regMap.set(`${pinKey}_${sem}`, (regMap.get(`${pinKey}_${sem}`) || 0) + (r.totalScore || 0));
         studentTotalEventMap.set(pinKey, (studentTotalEventMap.get(pinKey) || 0) + (r.totalScore || 0));
       }
     });
     const studentCertMap = new Map();
     certScores.forEach(c => {
-      if (c._id) {
-        const pinKey = String(c._id).trim().toUpperCase();
-        studentCertMap.set(pinKey, (studentCertMap.get(pinKey) || 0) + (c.totalCertScore || 0));
+      if (c._id && c._id.pin) {
+        const pinKey = String(c._id.pin).trim().toUpperCase();
+        const certPts = c.totalCertScore || 0;
+        studentCertMap.set(pinKey, (studentCertMap.get(pinKey) || 0) + certPts);
+        const sem = Number(c._id.semester);
+        if (sem >= 1 && sem <= 8) {
+          regMap.set(`${pinKey}_${sem}`, (regMap.get(`${pinKey}_${sem}`) || 0) + certPts);
+        }
       }
     });
 
@@ -568,16 +573,20 @@ router.get("/student-score-proof/:pinOrId", async (req, res) => {
 
     const totalEventScore = registrations.reduce((sum, r) => sum + (Number(r.score) || 0), 0);
 
-    // Calculate per-semester event scores
-    const semEventScores = {};
-    for (let s = 1; s <= 8; s++) {
-      semEventScores[s] = registrations
-        .filter(r => (Number(r.semester) || 1) === s)
-        .reduce((sum, r) => sum + (Number(r.score) || 0), 0);
-    }
-
     const approvedOtherCerts = otherUploads.filter(u => u.status === 'approved');
     const totalOtherCertsScore = approvedOtherCerts.reduce((sum, u) => sum + (Number(u.marksAwarded) || 0), 0);
+
+    // Calculate per-semester event + approved other certificate scores
+    const semEventScores = {};
+    for (let s = 1; s <= 8; s++) {
+      const regSemSum = registrations
+        .filter(r => (Number(r.semester) || 1) === s)
+        .reduce((sum, r) => sum + (Number(r.score) || 0), 0);
+      const certSemSum = approvedOtherCerts
+        .filter(u => Number(u.semester || (u.certificateId && u.certificateId.semester)) === s)
+        .reduce((sum, u) => sum + (Number(u.marksAwarded) || 0), 0);
+      semEventScores[s] = regSemSum + certSemSum;
+    }
 
     const grandTotalScore = (student.score || 0) + (student.eventScore || 0);
 
@@ -605,6 +614,7 @@ router.get("/student-score-proof/:pinOrId", async (req, res) => {
         uploadId: u._id,
         certificateId: oc._id || null,
         certificateName: u.certificateName || oc.certificateName || 'External Certificate',
+        semester: u.semester || oc.semester || null,
         fileUrl: u.fileUrl || null,
         status: u.status || 'pending',
         marksAwarded: Number(u.marksAwarded) || 0,

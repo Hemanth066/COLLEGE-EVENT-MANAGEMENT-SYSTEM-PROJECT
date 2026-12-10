@@ -2654,9 +2654,10 @@
             const btnSem = document.getElementById(`btnSem${s}`);
 
             const semBase = Number(studentData?.[`sem${s}Score`]) || 0;
-            // Also add event scores explicitly credited to this semester
+            // Also add event & other-certificate scores explicitly credited to this semester
             const semEventScore = attendedRegs.filter(r => (Number(r.semester) || 1) === s).reduce((acc, r) => acc + (r.score || 0), 0);
-            const semTotal = semBase + semEventScore;
+            const semCertScore = approvedOtherCerts.filter(c => Number(c.semester) === s).reduce((acc, c) => acc + (c.marksAwarded || 0), 0);
+            const semTotal = semBase + semEventScore + semCertScore;
 
             if (elSem) elSem.textContent = semTotal;
 
@@ -2736,23 +2737,28 @@
             }
           });
 
-          if (currentSemScoreFilter === 'all' || currentSemScoreFilter === 'otherCerts') {
-            approvedOtherCerts.forEach(c => {
+          approvedOtherCerts.forEach(c => {
+            const certSem = Number(c.semester) || 0;
+            const matchesFilter = (currentSemScoreFilter === 'all' || currentSemScoreFilter === 'otherCerts' || (certSem >= 1 && currentSemScoreFilter === `sem${certSem}`));
+            if (matchesFilter) {
               const title = c.certificateName || (c.cert ? c.cert.certificateName : 'Approved Certificate');
               const marks = c.marksAwarded || 0;
               runningSum += marks;
+              const semBadgeHtml = certSem >= 1
+                ? `<span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(14,165,233,0.12);color:#0284c7;border:1px solid rgba(14,165,233,0.3);">Credited to Sem ${certSem}</span>`
+                : '';
               rows.push(`
                 <tr style="background:rgba(14,165,233,0.04);">
                   <td style="font-weight:600;color:var(--muted);">${rowIndex++}</td>
-                  <td><strong style="color:#0284c7;">📜 ${title} (Other Certificate)</strong></td>
+                  <td><strong style="color:#0284c7;">📜 ${title} (Other Certificate)</strong>${semBadgeHtml}</td>
                   <td>Faculty Verified ✅</td>
                   <td>${c.branch || 'General'}</td>
                   <td><strong style="color:#0284c7;font-size:16px;">+${marks}</strong></td>
                   <td><strong style="color:var(--blue);">${runningSum}</strong></td>
                 </tr>
               `);
-            });
-          }
+            }
+          });
 
           if (countEl) countEl.textContent = `${rows.length} score entry(s)`;
 
