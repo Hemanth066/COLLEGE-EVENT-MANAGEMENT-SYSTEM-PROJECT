@@ -1284,6 +1284,8 @@ function openAssignCoordinator(defaultBranch = '', editCoord = null) {
   document.getElementById('modalBody').innerHTML = `
     <div class="form-group">
       <label>Select Faculty Member *</label>
+      <input type="text" id="mCoordFacultySearch" placeholder="🔍 Search faculty by name, username, or department..."
+        oninput="filterCoordFacultySelect()" style="margin-bottom:8px;">
       <select id="mCoordFaculty">${facultyOpts}</select>
     </div>
     <div class="form-group">
@@ -1329,6 +1331,113 @@ async function removeCoordinator(id, branch) {
   showPopup('✅', 'Done', d.message);
   loadCoordinators();
 }
+function filterCoordFacultySelect() {
+  const select = document.getElementById('mCoordFaculty');
+  const searchEl = document.getElementById('mCoordFacultySearch');
+  if (!select || !searchEl) return;
+
+  const q = searchEl.value.toLowerCase().trim();
+  const prevVal = select.value;
+
+  const filtered = allFaculty.filter(f => {
+    if (!q) return true;
+    return (f.fullName || '').toLowerCase().includes(q) ||
+           (f.username || '').toLowerCase().includes(q) ||
+           (f.department || '').toLowerCase().includes(q) ||
+           (f.facultyId || '').toLowerCase().includes(q) ||
+           (f.email || '').toLowerCase().includes(q);
+  });
+
+  if (!filtered.length) {
+    select.innerHTML = '<option value="">No matching faculty found</option>';
+    return;
+  }
+
+  const autoSelectId = filtered.length === 1 ? filtered[0]._id : prevVal;
+  select.innerHTML = '<option value="">Select Faculty Member</option>' +
+    filtered.map(f => `<option value="${f._id}" ${autoSelectId === f._id ? 'selected' : ''}>${f.fullName || f.username} (${f.department || 'No Dept'})</option>`).join('');
+}
+
+function triggerFacultyExcelUpload() {
+  const fileInput = document.getElementById('excelFacultyFileInput');
+  if (fileInput) {
+    fileInput.value = '';
+    fileInput.click();
+  }
+}
+
+async function handleFacultyExcelUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  if (typeof XLSX === 'undefined') {
+    alert('Excel parser library loading... Please try again in 2 seconds.');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = async (evt) => {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+      if (!rows || !rows.length) {
+        showPopup('⚠️', 'Empty File', 'No data rows found in the uploaded Excel file.', 'error');
+        return;
+      }
+
+      const cleanStr = val => (val === undefined || val === null) ? '' : String(val).trim();
+
+      const parsedFaculty = rows.map(r => {
+        const getVal = (...keys) => {
+          for (const k of keys) {
+            const matchKey = Object.keys(r).find(rk => rk.trim().toLowerCase() === k.toLowerCase());
+            if (matchKey && r[matchKey] !== '') return cleanStr(r[matchKey]);
+          }
+          return '';
+        };
+
+        const username = getVal('username', 'user name', 'faculty id', 'facultyid', 'faculty_id', 'id', 'email');
+        if (!username) return null;
+
+        return {
+          facultyId: getVal('faculty id', 'facultyid', 'faculty_id', 'id') || username,
+          username,
+          fullName: getVal('full name', 'fullname', 'name', 'faculty name') || username,
+          department: getVal('department', 'dept', 'branch') || 'CSE',
+          email: getVal('email', 'mail'),
+          phone: getVal('phone', 'mobile', 'contact'),
+          password: getVal('password', 'pass')
+        };
+      }).filter(Boolean);
+
+      if (!parsedFaculty.length) {
+        showPopup('⚠️', 'Invalid Format', 'Could not find valid faculty rows. Ensure columns like "Username" (or "Faculty ID"), "Full Name", "Department", "Email", "Phone", "Password" exist.', 'error');
+        return;
+      }
+
+      showPopup('⏳', 'Importing Faculty...', `Uploading ${parsedFaculty.length} faculty records...`);
+
+      const res = await fetch('/api/admin/faculty/bulk-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ faculty: parsedFaculty })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Faculty import failed');
+
+      showPopup('✅', 'Faculty Import Complete', data.message, 'success');
+      loadFaculty();
+      loadStats();
+    } catch (err) {
+      console.error('Faculty Excel upload error:', err);
+      showPopup('❌', 'Import Failed', err.message || 'Error parsing or uploading Excel file', 'error');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
 function triggerStudentExcelUpload() {
   const fileInput = document.getElementById('excelStudentFileInput');
   if (fileInput) {
@@ -1687,6 +1796,107 @@ async function executePromoteYears() {
     showPopup('❌', 'Update Failed', err.message || 'Failed to update academic years', 'error');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '🚀 Execute Promotion'; }
+  }
+}
+
+// ── BULK DELETE STUDENTS BY BRANCH & YEAR ────────────────
+function openBulkDeleteModal() {
+  const modal = document.getElementById('bulkDeleteModal');
+  if (!modal) return;
+
+  const branchSel = document.getElementById('bdBranchSelect');
+  if (branchSel) {
+    const branchSet = new Set(['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT', 'DS', 'AIML', 'MCA', 'MBA']);
+    if (Array.isArray(allBranches)) {
+      allBranches.forEach(b => { if (b && b.name) branchSet.add(b.name.trim().toUpperCase()); });
+    }
+    if (Array.isArray(allStudents)) {
+      allStudents.forEach(s => { if (s && s.branch) branchSet.add(s.branch.trim().toUpperCase()); });
+    }
+    const sorted = Array.from(branchSet).sort();
+    branchSel.innerHTML = '<option value="ALL">🏛️ All Branches</option>' +
+      sorted.map(b => `<option value="${b}">${b}</option>`).join('');
+  }
+
+  modal.style.display = 'flex';
+  updateBulkDeletePreview();
+}
+
+function closeBulkDeleteModal() {
+  const modal = document.getElementById('bulkDeleteModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function updateBulkDeletePreview() {
+  const branch = document.getElementById('bdBranchSelect')?.value || 'ALL';
+  const year = document.getElementById('bdYearSelect')?.value || 'ALL';
+  const badge = document.getElementById('bdMatchCountBadge');
+  const text = document.getElementById('bdPreviewText');
+  const submitBtn = document.getElementById('bdSubmitBtn');
+
+  if (badge) badge.textContent = '⏳ Counting...';
+
+  try {
+    const res = await fetch('/api/admin/students/promote-count', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ branch, currentYear: year })
+    });
+    const data = await res.json();
+    const count = data.count || 0;
+
+    if (badge) badge.textContent = `${count} Student(s)`;
+    if (submitBtn) submitBtn.disabled = count === 0;
+
+    const branchText = branch === 'ALL' ? 'All Branches' : `${branch} Branch`;
+    const yearText = year === 'ALL' ? 'All Years' : (year === 'Graduated' ? 'Graduated' : `Year ${year}`);
+    if (text) {
+      text.textContent = count > 0
+        ? `This will permanently delete ${count} student(s) in ${branchText} (${yearText}).`
+        : `No students found in ${branchText} (${yearText}).`;
+    }
+  } catch (err) {
+    if (badge) badge.textContent = 'N/A';
+  }
+}
+
+async function executeBulkDelete() {
+  const branch = document.getElementById('bdBranchSelect')?.value || 'ALL';
+  const year = document.getElementById('bdYearSelect')?.value || 'ALL';
+  const badgeText = document.getElementById('bdMatchCountBadge')?.textContent || '';
+
+  const branchLabel = branch === 'ALL' ? 'ALL Branches' : `${branch} Branch`;
+  const yearLabel = year === 'ALL' ? 'ALL Years' : (year === 'Graduated' ? 'Graduated' : `Year ${year}`);
+
+  const confirmMsg = `⚠️ PERMANENT DELETE WARNING\n\n` +
+    `• Branch: ${branchLabel}\n` +
+    `• Academic Year: ${yearLabel}\n` +
+    `• Matching Records: ${badgeText}\n\n` +
+    `Are you sure you want to permanently delete these student records? This cannot be undone.`;
+
+  if (!confirm(confirmMsg)) return;
+
+  const btn = document.getElementById('bdSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Deleting...'; }
+
+  try {
+    const res = await fetch('/api/admin/students/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ branch, year })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Bulk delete failed');
+
+    closeBulkDeleteModal();
+    showPopup('🗑️', 'Students Deleted', data.message || 'Bulk delete completed!', 'success');
+    loadStudents();
+    loadStats();
+  } catch (err) {
+    console.error('Bulk delete error:', err);
+    showPopup('❌', 'Delete Failed', err.message || 'Failed to delete students', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🗑️ Delete Students'; }
   }
 }
 

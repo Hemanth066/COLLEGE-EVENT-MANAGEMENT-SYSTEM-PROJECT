@@ -245,6 +245,68 @@ router.delete("/faculty/:id", async (req, res) => {
   } catch (e) { res.status(400).json({ message: e.message }); }
 });
 
+router.post("/faculty/bulk-import", async (req, res) => {
+  try {
+    const { faculty } = req.body;
+    if (!Array.isArray(faculty) || !faculty.length) {
+      return res.status(400).json({ message: "No faculty records provided" });
+    }
+
+    const operations = [];
+    for (const item of faculty) {
+      const rawUser = (item.username || item.facultyId || item.email || '').trim();
+      if (!rawUser) continue;
+
+      const facultyId = (item.facultyId || rawUser).trim();
+      const pass = item.password || rawUser || 'faculty123';
+      const hashedPass = isHashed(pass) ? pass : hashPasswordSync(pass);
+
+      const updateObj = {
+        facultyId,
+        username: rawUser,
+        fullName: (item.fullName || item.name || rawUser).trim(),
+        department: (item.department || item.branch || 'CSE').trim().toUpperCase(),
+        password: hashedPass
+      };
+
+      const setOnInsert = { isCoordinator: false };
+      if (item.email) updateObj.email = String(item.email).trim();
+      else setOnInsert.email = '';
+
+      if (item.phone) updateObj.phone = String(item.phone).trim();
+      else setOnInsert.phone = '';
+
+      operations.push({
+        updateOne: {
+          filter: { username: rawUser },
+          update: {
+            $set: updateObj,
+            $setOnInsert: setOnInsert
+          },
+          upsert: true
+        }
+      });
+    }
+
+    if (operations.length === 0) {
+      return res.status(400).json({ message: "No valid faculty records found (username or facultyId is required)" });
+    }
+
+    const result = await Faculty.bulkWrite(operations, { ordered: false });
+    const inserted = result.upsertedCount || 0;
+    const updated = result.modifiedCount || 0;
+
+    res.json({
+      message: `Excel import complete! ${inserted} new faculty added, ${updated} existing updated ✅`,
+      inserted,
+      updated
+    });
+  } catch (e) {
+    console.error("Faculty bulk import error:", e);
+    res.status(500).json({ message: "Error importing faculty data: " + e.message });
+  }
+});
+
 // ── STUDENT CRUD ───────────────────────────────────────
 router.get("/students", async (_req, res) => {
   const list = await Student.find()
@@ -425,7 +487,7 @@ function buildPromotionQuery(branch, currentYear) {
     if (yrStr) {
       query.year = { $in: [yrStr, `${yrStr}st Year`, `${yrStr}nd Year`, `${yrStr}rd Year`, `${yrStr}th Year`, `${yrStr}st`, `${yrStr}nd`, `${yrStr}rd`, `${yrStr}th`] };
     } else {
-      query.year = currentYear;
+      query.year = new RegExp(`^${String(currentYear).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     }
   }
   return query;
@@ -525,6 +587,30 @@ router.post("/students/promote-years", async (req, res) => {
   } catch (e) {
     console.error('Academic year promotion error:', e);
     res.status(500).json({ message: "Error promoting academic years: " + e.message });
+  }
+});
+
+// ── BULK DELETE STUDENTS BY BRANCH & YEAR ────────────────
+router.post("/students/bulk-delete", async (req, res) => {
+  try {
+    const { branch, year } = req.body || {};
+    if (!branch || !year) {
+      return res.status(400).json({ message: "Branch and Year are required for bulk delete." });
+    }
+
+    const query = buildPromotionQuery(String(branch), String(year));
+    const result = await Student.deleteMany(query);
+    const deletedCount = result.deletedCount || 0;
+
+    res.json({
+      message: deletedCount > 0
+        ? `Deleted ${deletedCount} student(s) successfully 🗑️`
+        : "No matching students found to delete.",
+      deletedCount
+    });
+  } catch (e) {
+    console.error("Bulk delete students error:", e);
+    res.status(500).json({ message: "Error deleting students: " + e.message });
   }
 });
 
