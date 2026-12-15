@@ -476,12 +476,27 @@ router.post("/students/import-marks", async (req, res) => {
   }
 });
 
+function buildBranchFilter(branch) {
+  if (Array.isArray(branch)) {
+    const cleaned = branch.map(b => String(b || '').trim()).filter(Boolean);
+    if (!cleaned.length) return { _id: null };
+    if (cleaned.some(b => b.toUpperCase() === 'ALL')) return {};
+    return {
+      branch: {
+        $in: cleaned.map(b => new RegExp(`^${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'))
+      }
+    };
+  }
+  if (branch && String(branch).trim().toUpperCase() !== 'ALL') {
+    const escaped = String(branch).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return { branch: new RegExp(`^${escaped}$`, 'i') };
+  }
+  return {};
+}
+
 // Helper to build query filter for branch & year
 function buildPromotionQuery(branch, currentYear) {
-  const query = {};
-  if (branch && branch.toUpperCase() !== 'ALL') {
-    query.branch = new RegExp(`^${branch.trim()}$`, 'i');
-  }
+  const query = buildBranchFilter(branch);
   if (currentYear && currentYear.toUpperCase() !== 'ALL') {
     const yrStr = String(currentYear).trim().replace(/[^0-9]/g, '');
     if (yrStr) {
@@ -513,9 +528,17 @@ function getCumulativeSemestersForYear(yr) {
 async function syncSemesterSettingsForPromotion(branch, targetYears, customSemesters = null) {
   const SemesterSetting = require("../models/SemesterSetting");
   let branchesToUpdate = [];
-  if (branch && branch.toUpperCase() !== 'ALL') {
+  if (Array.isArray(branch)) {
+    const cleaned = branch.map(b => String(b || '').trim().toUpperCase()).filter(Boolean);
+    if (cleaned.includes('ALL')) {
+      branch = 'ALL';
+    } else {
+      branchesToUpdate = [...new Set(cleaned)];
+    }
+  }
+  if (!Array.isArray(branch) && branch && String(branch).toUpperCase() !== 'ALL') {
     branchesToUpdate = [String(branch).trim().toUpperCase()];
-  } else {
+  } else if (branch === 'ALL' || (!Array.isArray(branch) && (!branch || String(branch).toUpperCase() === 'ALL'))) {
     const [branchDocs, studentBranches] = await Promise.all([
       Branch.find({}, 'name').lean(),
       Student.distinct('branch')
@@ -547,7 +570,10 @@ async function syncSemesterSettingsForPromotion(branch, targetYears, customSemes
 router.post("/students/promote-years", async (req, res) => {
   try {
     const { branch = 'ALL', currentYear = 'ALL', targetYear = 'NEXT', enabledSemesters = null } = req.body;
-    const baseBranchQuery = (branch && branch.toUpperCase() !== 'ALL') ? { branch: new RegExp(`^${branch.trim()}$`, 'i') } : {};
+    if (Array.isArray(branch) && branch.length === 0) {
+      return res.status(400).json({ message: "Please select at least one branch." });
+    }
+    const baseBranchQuery = buildBranchFilter(branch);
 
     if (targetYear === 'NEXT') {
       // Automatic +1 Promotion: 4 -> Graduated, 3 -> 4, 2 -> 3, 1 -> 2

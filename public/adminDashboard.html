@@ -1576,22 +1576,16 @@
       <!-- Content Form -->
       <div style="display:flex;flex-direction:column;gap:16px;">
         
-        <!-- Filter 1: Branch Selection -->
+        <!-- Filter 1: Branch Selection (Checkboxes) -->
         <div>
-          <label style="font-weight:700;font-size:13px;color:var(--text);display:block;margin-bottom:6px;">1. Select Branch</label>
-          <select id="pmBranchSelect" onchange="updatePromotePreview()" style="width:100%;padding:10px 14px;border-radius:10px;border:1.5px solid #cbd5e1;font-size:13px;font-family:'Poppins',sans-serif;outline:none;">
-            <option value="ALL">🏛️ All Branches (Entire College)</option>
-            <option value="CSE">CSE</option>
-            <option value="ECE">ECE</option>
-            <option value="EEE">EEE</option>
-            <option value="MECH">MECH</option>
-            <option value="CIVIL">CIVIL</option>
-            <option value="IT">IT</option>
-            <option value="DS">DS</option>
-            <option value="AIML">AIML</option>
-            <option value="MCA">MCA</option>
-            <option value="MBA">MBA</option>
-          </select>
+          <label style="font-weight:700;font-size:13px;color:var(--text);display:block;margin-bottom:6px;">1. Select Branch(es)</label>
+          <div style="border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc;">
+            <label style="font-weight:700;color:var(--primary);display:flex;align-items:center;gap:8px;cursor:pointer;padding-bottom:6px;border-bottom:1px solid #e2e8f0;font-size:13px;">
+              <input type="checkbox" id="pmBranchAll" onchange="togglePromoteAllBranches(this)" style="width:15px;height:15px;"> 🏛️ All Branches (Entire College)
+            </label>
+            <div id="pmBranchCheckboxes" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(95px, 1fr));gap:8px;margin-top:8px;">
+            </div>
+          </div>
         </div>
 
         <!-- Filter 2: Current Year Selection -->

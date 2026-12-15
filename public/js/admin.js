@@ -1702,9 +1702,53 @@ function promoteAcademicYears() {
 function openPromoteModal() {
   const modal = document.getElementById('promoteModal');
   if (!modal) return;
+
+  const container = document.getElementById('pmBranchCheckboxes');
+  const allCb = document.getElementById('pmBranchAll');
+  if (container) {
+    const branchSet = new Set(['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT', 'DS', 'AIML', 'MCA', 'MBA']);
+    if (Array.isArray(allBranches)) {
+      allBranches.forEach(b => { if (b && b.name) branchSet.add(b.name.trim().toUpperCase()); });
+    }
+    if (Array.isArray(allStudents)) {
+      allStudents.forEach(s => { if (s && s.branch) branchSet.add(s.branch.trim().toUpperCase()); });
+    }
+    const sorted = Array.from(branchSet).sort();
+    container.innerHTML = sorted.map(b => `
+      <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+        <input type="checkbox" class="pm-branch-cb" value="${b}" onchange="onPromoteBranchCheckboxChange()" style="width:15px;height:15px;"> ${b}
+      </label>
+    `).join('');
+  }
+  if (allCb) allCb.checked = false;
+
   modal.style.display = 'flex';
   updatePromotePreview();
   syncPromoteSemesterCheckboxes();
+}
+
+function togglePromoteAllBranches(master) {
+  document.querySelectorAll('.pm-branch-cb').forEach(cb => {
+    cb.checked = master.checked;
+  });
+  updatePromotePreview();
+}
+
+function onPromoteBranchCheckboxChange() {
+  const allCb = document.getElementById('pmBranchAll');
+  const cbs = document.querySelectorAll('.pm-branch-cb');
+  const checked = document.querySelectorAll('.pm-branch-cb:checked');
+  if (allCb) allCb.checked = (cbs.length > 0 && cbs.length === checked.length);
+  updatePromotePreview();
+}
+
+function getSelectedPromoteBranches() {
+  const allCb = document.getElementById('pmBranchAll');
+  const cbs = document.querySelectorAll('.pm-branch-cb');
+  const checked = Array.from(document.querySelectorAll('.pm-branch-cb:checked')).map(cb => cb.value);
+  if (allCb && allCb.checked) return 'ALL';
+  if (cbs.length > 0 && checked.length === cbs.length) return 'ALL';
+  return checked;
 }
 
 function getCumulativeSemsForYear(yr) {
@@ -1759,10 +1803,18 @@ function closePromoteModal() {
 }
 
 async function updatePromotePreview() {
-  const branch = document.getElementById('pmBranchSelect')?.value || 'ALL';
+  const branch = getSelectedPromoteBranches();
   const currentYear = document.getElementById('pmCurrentYearSelect')?.value || 'ALL';
   const badge = document.getElementById('pmMatchCountBadge');
   const text = document.getElementById('pmPreviewText');
+  const btn = document.getElementById('pmSubmitBtn');
+
+  if (Array.isArray(branch) && branch.length === 0) {
+    if (badge) badge.textContent = '0 Student(s)';
+    if (text) text.textContent = 'Please select at least one branch above to preview matching students.';
+    if (btn) btn.disabled = true;
+    return;
+  }
 
   if (badge) badge.textContent = '⏳ Counting...';
 
@@ -1784,8 +1836,9 @@ async function updatePromotePreview() {
     const count = data.count || 0;
 
     if (badge) badge.textContent = `${count} Student(s)`;
+    if (btn) btn.disabled = count === 0;
 
-    let branchText = branch === 'ALL' ? 'All Branches' : `${branch} Branch`;
+    let branchText = branch === 'ALL' ? 'All Branches' : `${branch.join(', ')} Branch(es)`;
     let yearText = currentYear === 'ALL' ? 'All Academic Years' : `Year ${currentYear} Students`;
 
     if (text) {
@@ -1797,7 +1850,11 @@ async function updatePromotePreview() {
 }
 
 async function executePromoteYears() {
-  const branch = document.getElementById('pmBranchSelect').value;
+  const branch = getSelectedPromoteBranches();
+  if (Array.isArray(branch) && branch.length === 0) {
+    showPopup('⚠️', 'Select Branch', 'Please select at least one branch before promoting.', 'error');
+    return;
+  }
   const currentYear = document.getElementById('pmCurrentYearSelect').value;
   const targetYear = document.getElementById('pmTargetYearSelect').value;
 
@@ -1807,7 +1864,7 @@ async function executePromoteYears() {
     if (chk && chk.checked) enabledSemesters.push(s);
   }
 
-  let branchLabel = branch === 'ALL' ? 'ALL Branches' : `${branch} Branch`;
+  let branchLabel = branch === 'ALL' ? 'ALL Branches' : `${branch.join(', ')} Branch(es)`;
   let yearLabel = currentYear === 'ALL' ? 'ALL Years' : `Year ${currentYear}`;
   let targetLabel = targetYear === 'NEXT' ? 'Next Academic Year (+1)' : (targetYear === 'PREVIOUS' ? 'Previous Academic Year (-1)' : (targetYear === 'Graduated' ? 'Graduated Status' : `Year ${targetYear}`));
 
