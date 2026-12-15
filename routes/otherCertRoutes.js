@@ -356,6 +356,83 @@ router.post('/reject/:uploadId', async (req, res) => {
   }
 });
 
+// Coordinator rejects an (already approved or pending) certificate, deducts marks, and removes proof
+router.post('/coordinator-reject/:uploadId', async (req, res) => {
+  try {
+    const { facultyId } = req.body || {};
+    if (!facultyId) {
+      return res.status(400).json({ message: 'Coordinator facultyId is required' });
+    }
+
+    const Faculty = require('../models/Faculty');
+    const fid = String(facultyId).trim();
+    let faculty = null;
+    if (mongoose.Types.ObjectId.isValid(fid)) {
+      try { faculty = await Faculty.findById(fid); } catch(e) {}
+    }
+    if (!faculty) faculty = await Faculty.findOne({ facultyId: fid });
+    if (!faculty) faculty = await Faculty.findOne({ username: fid });
+
+    if (!faculty || !(faculty.isCoordinator === true || faculty.isCoordinator === 'true')) {
+      return res.status(403).json({ message: 'Access denied. Only coordinators can reject approved certificates.' });
+    }
+
+    const upload = await OtherCertUpload.findById(req.params.uploadId);
+    if (!upload) return res.status(404).json({ message: 'Certificate upload not found' });
+
+    const prevMarks = upload.status === 'approved' ? (Number(upload.marksAwarded) || 0) : 0;
+
+    // Remove physical proof file from disk if present
+    if (upload.fileName) {
+      const filePath = path.join(OTHER_CERT_DIR, path.basename(upload.fileName));
+      if (fs.existsSync(filePath)) {
+        try { fs.unlinkSync(filePath); } catch(e) {}
+      }
+    }
+
+    upload.status = 'rejected';
+    upload.marksAwarded = 0;
+    upload.fileUrl = null;
+    upload.fileName = '';
+    upload.reviewedAt = new Date();
+    await upload.save();
+
+    // Deduct marks and resync student eventScore
+    try {
+      const { resyncStudentScores } = require('../utils/scoreSync');
+      await resyncStudentScores(upload.studentPin);
+    } catch (syncErr) {
+      if (prevMarks > 0) {
+        const pinRegex = new RegExp(`^${String(upload.studentPin || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+        const student = await Student.findOne({ $or: [{ pinNumber: pinRegex }, { studentId: pinRegex }, { username: pinRegex }] });
+        if (student) {
+          student.eventScore = Math.max(0, (student.eventScore || 0) - prevMarks);
+          await student.save();
+        }
+      }
+    }
+
+    try {
+      await Notification.create({
+        type: 'certificate',
+        title: '❌ Certificate Rejected by Coordinator',
+        message: `Your certificate "${upload.certificateName || 'Certificate'}" was rejected by coordinator ${faculty.fullName || faculty.username}.${prevMarks > 0 ? ` ${prevMarks} marks deducted and proof removed.` : ' Proof removed.'}`,
+        pinNumber: upload.studentPin
+      });
+    } catch(e) {}
+
+    res.json({
+      message: prevMarks > 0
+        ? `Certificate rejected ❌ — ${prevMarks} marks deducted & proof removed`
+        : 'Certificate rejected ❌ — proof removed',
+      deductedMarks: prevMarks
+    });
+  } catch (err) {
+    console.error('Coordinator reject cert error:', err);
+    res.status(500).json({ message: 'Server Error: ' + err.message });
+  }
+});
+
 // ──────────────────────────────────────────────────────────
 //  STUDENT — fetch eligible active windows & student uploads
 // ──────────────────────────────────────────────────────────

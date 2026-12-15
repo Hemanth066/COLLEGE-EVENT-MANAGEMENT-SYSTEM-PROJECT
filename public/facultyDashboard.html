@@ -5750,7 +5750,7 @@
           <div class="proof-summary-grid">
             <div class="proof-card highlight">
               <div class="proof-card-label">🏆 Grand Total Score</div>
-              <div class="proof-card-value">${totalScore}</div>
+              <div class="proof-card-value" id="facProofGrandTotalVal">${totalScore}</div>
               <div class="proof-card-desc">Academic + Events + Certs</div>
             </div>
             ${semCardsHtml}
@@ -5786,7 +5786,11 @@
                 <span class="count-badge" style="background:#e8f5e9;color:#2e7d32;">${events.reduce((a, r) => a + (r.score || 0), 0)} pts</span>
               </div>
           `;
-          // Update semester summary cards with live server proof
+          // Update grand total & semester summary cards with live server proof
+          const grandEl = document.getElementById('facProofGrandTotalVal');
+          if (grandEl && sum && sum.grandTotalScore !== undefined) {
+            grandEl.textContent = sum.grandTotalScore;
+          }
           if (sum && sum.semEventScores) {
             for (let s = 1; s <= 8; s++) {
               const liveEv = Number(sum.semEventScores[s]) || 0;
@@ -5821,17 +5825,22 @@
                 <span class="count-badge" style="background:#fff3e0;color:#e65100;">${totalOtherCertsScore} marks</span>
               </div>
           `;
+          const isCoord = Boolean(currentFaculty && (currentFaculty.isCoordinator === true || currentFaculty.isCoordinator === 'true'));
           if (certs.length === 0) {
             evHtml += `<div class="proof-empty-hint"><div style="font-size:22px;margin-bottom:6px;">📭</div>No external certificates uploaded.</div>`;
           } else {
-            evHtml += `<div style="overflow-x:auto;"><table class="proof-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Semester</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th></tr></thead><tbody>`;
+            evHtml += `<div style="overflow-x:auto;"><table class="proof-table"><thead><tr><th>S.NO</th><th>Certificate</th><th>Semester</th><th>Submitted</th><th>Status</th><th>Marks</th><th>Document</th>${isCoord ? '<th>Action</th>' : ''}</tr></thead><tbody>`;
             certs.forEach((c, i) => {
               const d = c.uploadedAt ? new Date(c.uploadedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
               let badge = '<span class="badge badge-gold" style="font-size:11px;">Pending</span>';
               if (c.status === 'approved') badge = '<span class="badge badge-green" style="font-size:11px;">✅ Approved</span>';
               else if (c.status === 'rejected') badge = '<span class="badge badge-red" style="font-size:11px;">❌ Rejected</span>';
               const semBadge = c.semester ? `<span class="badge blue" style="font-size:11px;font-weight:700;">Sem ${c.semester}</span>` : '—';
-              evHtml += `<tr><td>${i + 1}</td><td><strong>${c.certificateName || 'Certificate'}</strong></td><td>${semBadge}</td><td style="font-size:12px;">${d}</td><td>${badge}</td><td><strong style="color:${c.marksAwarded ? 'var(--green, #16a34a)' : 'var(--muted)'}">${c.marksAwarded || 0} marks</strong></td><td><button onclick="openOtherCertProof(event,'${c.uploadId}','${encodeURIComponent(c.fileUrl || '')}','${encodeURIComponent(c.certificateName || 'Certificate')}')" class="proof-link-btn">📄 View</button></td></tr>`;
+              const safeTitle = String(c.certificateName || 'Certificate').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              const actionTd = isCoord
+                ? `<td><button onclick="coordinatorRejectOtherCert('${c.uploadId}', '${encodeURIComponent(String(pinOrId))}', '${encodeURIComponent(c.certificateName || 'Certificate')}', ${c.marksAwarded || 0})" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.35);background:rgba(239,68,68,0.08);color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">❌ Reject</button></td>`
+                : '';
+              evHtml += `<tr><td>${i + 1}</td><td><strong>${safeTitle}</strong></td><td>${semBadge}</td><td style="font-size:12px;">${d}</td><td>${badge}</td><td><strong style="color:${c.marksAwarded ? 'var(--green, #16a34a)' : 'var(--muted)'}">${c.marksAwarded || 0} marks</strong></td><td><button onclick="openOtherCertProof(event,'${c.uploadId}','${encodeURIComponent(c.fileUrl || '')}','${encodeURIComponent(c.certificateName || 'Certificate')}')" class="proof-link-btn">📄 View</button></td>${actionTd}</tr>`;
             });
             evHtml += `</tbody></table></div>`;
           }
@@ -5844,6 +5853,35 @@
           console.error('Proof load error:', err);
           const sec = document.getElementById('proofEventsSection');
           if (sec) sec.innerHTML = `<div style="text-align:center;padding:20px;color:#c62828;"><b>⚠️ Could not load event/cert records</b><br><span style="font-size:12px;">${err.message}</span></div>`;
+        }
+      }
+
+      async function coordinatorRejectOtherCert(uploadId, encodedPinOrId, encodedCertName, marksAwarded) {
+        const pinOrId = decodeURIComponent(encodedPinOrId || '');
+        const certName = decodeURIComponent(encodedCertName || 'Certificate');
+        const msg = marksAwarded > 0
+          ? `Reject "${certName}"? This will deduct ${marksAwarded} marks from the student and remove this certificate proof.`
+          : `Reject "${certName}" and remove this certificate proof?`;
+        if (!confirm(msg)) return;
+
+        try {
+          const fId = currentFaculty?._id || currentFaculty?.facultyId || currentFaculty?.username || '';
+          const res = await fetch(`/api/other-certs/coordinator-reject/${uploadId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ facultyId: fId })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showPopup('❌', 'Error', data.message || 'Failed to reject certificate', 'error');
+            return;
+          }
+          showPopup('🚫', 'Certificate Rejected', data.message || 'Certificate rejected & proof removed.', 'success');
+          if (pinOrId) await _loadProofDetails(pinOrId);
+          if (typeof loadFacultyBranchStudents === 'function') loadFacultyBranchStudents();
+        } catch (err) {
+          console.error('Coordinator reject error:', err);
+          showPopup('❌', 'Error', 'Network error while rejecting certificate', 'error');
         }
       }
 

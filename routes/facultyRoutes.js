@@ -609,7 +609,9 @@ router.get("/student-score-proof/:pinOrId", async (req, res) => {
       };
     });
 
-    const certList = otherUploads.map(u => {
+    const certList = otherUploads
+      .filter(u => u.status !== 'rejected')
+      .map(u => {
       const oc = u.certificateId || {};
       return {
         uploadId: u._id,
