@@ -2624,8 +2624,8 @@
           }
           if (!activeSems.length) {
             const yNum = (String(studentData?.year || '1').match(/\d+/) || ['1'])[0];
-            const yr = Number(yNum) || 1;
-            activeSems = [(yr * 2) - 1, yr * 2];
+            const yr = Math.min(4, Math.max(1, Number(yNum) || 1));
+            activeSems = Array.from({ length: yr * 2 }, (_, idx) => idx + 1);
           }
 
           // Calculate total event scores from attended/scored event registrations

@@ -1,16 +1,16 @@
 const express = require("express");
-const router  = express.Router();
+const router = express.Router();
 const mongoose = require("mongoose");
-const Admin    = require("../models/Admin");
-const Faculty  = require("../models/Faculty");
-const Student  = require("../models/Student");
-const Event    = require("../models/Event");
+const Admin = require("../models/Admin");
+const Faculty = require("../models/Faculty");
+const Student = require("../models/Student");
+const Event = require("../models/Event");
 const Registration = require("../models/Registration");
-const Hod      = require("../models/DepartmentHead");  // reuse existing DepartmentHead model
-const Dean     = require("../models/Dean");
-const Branch   = require("../models/Branch");
+const Hod = require("../models/DepartmentHead");  // reuse existing DepartmentHead model
+const Dean = require("../models/Dean");
+const Branch = require("../models/Branch");
 const Notification = require("../models/Notification");
-const Feedback     = require("../models/Feedback");
+const Feedback = require("../models/Feedback");
 const { resyncStudentScores } = require("../utils/scoreSync");
 const { hashPasswordSync, isHashed } = require("../utils/passwordUtils");
 // ── LOGIN ──────────────────────────────────────────────
@@ -435,9 +435,9 @@ router.post("/students/import-marks", async (req, res) => {
         const val = Number(item.score);
         if (!isNaN(val)) setObj.score = val;
       } else {
-        const hasAnySem = [1,2,3,4,5,6,7,8].some(s => setObj[`sem${s}Score`] !== undefined);
+        const hasAnySem = [1, 2, 3, 4, 5, 6, 7, 8].some(s => setObj[`sem${s}Score`] !== undefined);
         if (hasAnySem) {
-          setObj.score = [1,2,3,4,5,6,7,8].reduce((acc, s) => acc + (setObj[`sem${s}Score`] || 0), 0);
+          setObj.score = [1, 2, 3, 4, 5, 6, 7, 8].reduce((acc, s) => acc + (setObj[`sem${s}Score`] || 0), 0);
         }
       }
 
@@ -505,10 +505,48 @@ router.post("/students/promote-count", async (req, res) => {
   }
 });
 
+function getCumulativeSemestersForYear(yr) {
+  const n = String(yr).toLowerCase().includes('grad') ? 4 : Math.min(4, Math.max(1, Number(yr) || 1));
+  return Array.from({ length: n * 2 }, (_, idx) => idx + 1);
+}
+
+async function syncSemesterSettingsForPromotion(branch, targetYears, customSemesters = null) {
+  const SemesterSetting = require("../models/SemesterSetting");
+  let branchesToUpdate = [];
+  if (branch && branch.toUpperCase() !== 'ALL') {
+    branchesToUpdate = [String(branch).trim().toUpperCase()];
+  } else {
+    const [branchDocs, studentBranches] = await Promise.all([
+      Branch.find({}, 'name').lean(),
+      Student.distinct('branch')
+    ]);
+    const set = new Set();
+    branchDocs.forEach(b => { if (b && b.name) set.add(String(b.name).trim().toUpperCase()); });
+    studentBranches.forEach(b => { if (b) set.add(String(b).trim().toUpperCase()); });
+    branchesToUpdate = Array.from(set);
+  }
+
+  const validCustom = Array.isArray(customSemesters) && customSemesters.length > 0
+    ? [...new Set(customSemesters.map(Number).filter(s => s >= 1 && s <= 8))].sort((a, b) => a - b)
+    : null;
+
+  for (const b of branchesToUpdate) {
+    for (const yr of targetYears) {
+      const yearStr = String(yr).toLowerCase().includes('grad') ? '4' : String(yr).replace(/[^0-9]/g, '') || '1';
+      const sems = validCustom || getCumulativeSemestersForYear(yearStr);
+      await SemesterSetting.findOneAndUpdate(
+        { branch: b, year: yearStr },
+        { $set: { activeSemesters: sems, updatedBy: 'admin-promote', updatedAt: new Date() } },
+        { upsert: true, new: true }
+      );
+    }
+  }
+}
+
 // ── BULK ACADEMIC YEAR PROMOTION ──────────────────────────
 router.post("/students/promote-years", async (req, res) => {
   try {
-    const { branch = 'ALL', currentYear = 'ALL', targetYear = 'NEXT' } = req.body;
+    const { branch = 'ALL', currentYear = 'ALL', targetYear = 'NEXT', enabledSemesters = null } = req.body;
     const baseBranchQuery = (branch && branch.toUpperCase() !== 'ALL') ? { branch: new RegExp(`^${branch.trim()}$`, 'i') } : {};
 
     if (targetYear === 'NEXT') {
@@ -518,12 +556,13 @@ router.post("/students/promote-years", async (req, res) => {
       let q2 = { ...baseBranchQuery, year: { $in: ['2', '2nd Year', '2nd', '2nd year'] } };
       let q1 = { ...baseBranchQuery, year: { $in: ['1', '1st Year', '1st', '1st year'] } };
 
+      let targetYears = ['2', '3', '4'];
       if (currentYear && currentYear.toUpperCase() !== 'ALL') {
         const yNum = String(currentYear).replace(/[^0-9]/g, '');
-        if (yNum === '1') { q2 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; }
-        else if (yNum === '2') { q1 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; }
-        else if (yNum === '3') { q1 = { _id: null }; q2 = { _id: null }; q4 = { _id: null }; }
-        else if (yNum === '4') { q1 = { _id: null }; q2 = { _id: null }; q3 = { _id: null }; }
+        if (yNum === '1') { q2 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; targetYears = ['2']; }
+        else if (yNum === '2') { q1 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; targetYears = ['3']; }
+        else if (yNum === '3') { q1 = { _id: null }; q2 = { _id: null }; q4 = { _id: null }; targetYears = ['4']; }
+        else if (yNum === '4') { q1 = { _id: null }; q2 = { _id: null }; q3 = { _id: null }; targetYears = ['4']; }
       }
 
       const r4 = await Student.updateMany(q4, { $set: { year: 'Graduated' } });
@@ -531,10 +570,16 @@ router.post("/students/promote-years", async (req, res) => {
       const r2 = await Student.updateMany(q2, { $set: { year: '3' } });
       const r1 = await Student.updateMany(q1, { $set: { year: '2' } });
 
+      await syncSemesterSettingsForPromotion(
+        branch,
+        targetYears,
+        currentYear && currentYear.toUpperCase() !== 'ALL' ? enabledSemesters : null
+      );
+
       const total = (r1.modifiedCount || 0) + (r2.modifiedCount || 0) + (r3.modifiedCount || 0) + (r4.modifiedCount || 0);
 
       return res.json({
-        message: `Academic Year Promotion Complete! ${total} student(s) updated. ✅`,
+        message: `Academic Year Promotion Complete! ${total} student(s) updated & semesters enabled. ✅`,
         promoted: {
           year1to2: r1.modifiedCount || 0,
           year2to3: r2.modifiedCount || 0,
@@ -549,12 +594,13 @@ router.post("/students/promote-years", async (req, res) => {
       let q4 = { ...baseBranchQuery, year: { $in: ['4', '4th Year', '4th', '4th year'] } };
       let qGrad = { ...baseBranchQuery, year: { $in: ['Graduated', 'graduated', 'Alum'] } };
 
+      let targetYears = ['1', '2', '3', '4'];
       if (currentYear && currentYear.toUpperCase() !== 'ALL') {
         const yNum = String(currentYear).replace(/[^0-9]/g, '');
-        if (yNum === '2') { q3 = { _id: null }; q4 = { _id: null }; qGrad = { _id: null }; }
-        else if (yNum === '3') { q2 = { _id: null }; q4 = { _id: null }; qGrad = { _id: null }; }
-        else if (yNum === '4') { q2 = { _id: null }; q3 = { _id: null }; qGrad = { _id: null }; }
-        else if (currentYear.toLowerCase().includes('grad')) { q2 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; }
+        if (yNum === '2') { q3 = { _id: null }; q4 = { _id: null }; qGrad = { _id: null }; targetYears = ['1']; }
+        else if (yNum === '3') { q2 = { _id: null }; q4 = { _id: null }; qGrad = { _id: null }; targetYears = ['2']; }
+        else if (yNum === '4') { q2 = { _id: null }; q3 = { _id: null }; qGrad = { _id: null }; targetYears = ['3']; }
+        else if (currentYear.toLowerCase().includes('grad')) { q2 = { _id: null }; q3 = { _id: null }; q4 = { _id: null }; targetYears = ['4']; }
       }
 
       const r2 = await Student.updateMany(q2, { $set: { year: '1' } });
@@ -562,10 +608,16 @@ router.post("/students/promote-years", async (req, res) => {
       const r4 = await Student.updateMany(q4, { $set: { year: '3' } });
       const rGrad = await Student.updateMany(qGrad, { $set: { year: '4' } });
 
+      await syncSemesterSettingsForPromotion(
+        branch,
+        targetYears,
+        currentYear && currentYear.toUpperCase() !== 'ALL' ? enabledSemesters : null
+      );
+
       const total = (r2.modifiedCount || 0) + (r3.modifiedCount || 0) + (r4.modifiedCount || 0) + (rGrad.modifiedCount || 0);
 
       return res.json({
-        message: `Academic Year Reversal Complete! ${total} student(s) reversed. ⏪`,
+        message: `Academic Year Reversal Complete! ${total} student(s) reversed & semesters updated. ⏪`,
         promoted: {
           year2to1: r2.modifiedCount || 0,
           year3to2: r3.modifiedCount || 0,
@@ -579,8 +631,10 @@ router.post("/students/promote-years", async (req, res) => {
       const result = await Student.updateMany(targetQuery, { $set: { year: targetYear } });
       const count = result.modifiedCount || result.matchedCount || 0;
 
+      await syncSemesterSettingsForPromotion(branch, [targetYear], enabledSemesters);
+
       return res.json({
-        message: `Successfully set academic year to "${targetYear}" for ${count} student(s). ✅`,
+        message: `Successfully set academic year to "${targetYear}" for ${count} student(s) & updated semesters. ✅`,
         promoted: { specificTarget: count }
       });
     }
@@ -898,17 +952,17 @@ router.put("/dean/signature/:id", async (req, res) => {
     const { signatureBase64 } = req.body;
     if (!signatureBase64) return res.status(400).json({ message: "No signature data" });
     const path = require("path");
-    const fs   = require("fs");
+    const fs = require("fs");
     const sigDir = path.join(__dirname, "../public/signatures");
     if (!fs.existsSync(sigDir)) fs.mkdirSync(sigDir, { recursive: true });
     const dean = await Dean.findById(req.params.id);
     if (!dean) return res.status(404).json({ message: "Dean not found" });
     if (dean.signatureUrl) {
       const old = path.join(__dirname, "../public", dean.signatureUrl);
-      if (fs.existsSync(old)) try { fs.unlinkSync(old); } catch(e) {}
+      if (fs.existsSync(old)) try { fs.unlinkSync(old); } catch (e) { }
     }
     const base64Data = signatureBase64.replace(/^data:image\/\w+;base64,/, "");
-    const filename   = `sig_dean_${dean._id}_${Date.now()}.png`;
+    const filename = `sig_dean_${dean._id}_${Date.now()}.png`;
     fs.writeFileSync(path.join(sigDir, filename), Buffer.from(base64Data, "base64"));
     dean.signatureUrl = `/signatures/${filename}`;
     await dean.save();
@@ -923,10 +977,10 @@ router.get("/dean/naac-report/:deanId", async (req, res) => {
     if (!dean) return res.status(404).json({ message: "Dean not found" });
 
     const facultyList = await Faculty.find().select("-password");
-    const allEvents   = await Event.find();
+    const allEvents = await Event.find();
 
-    const Registration    = require('../models/Registration');
-    const Feedback        = require('../models/Feedback');
+    const Registration = require('../models/Registration');
+    const Feedback = require('../models/Feedback');
     const OtherCertUpload = require('../models/OtherCertUpload');
 
     let totalRegistrations = 0;
@@ -995,9 +1049,9 @@ router.get("/dean/export-excel/:deanId", async (req, res) => {
     const dean = await Dean.findById(req.params.deanId);
     if (!dean) return res.status(404).json({ message: "Dean not found" });
 
-    const allEvents    = await Event.find();
+    const allEvents = await Event.find();
     const Registration = require('../models/Registration');
-    const Feedback     = require('../models/Feedback');
+    const Feedback = require('../models/Feedback');
 
     const eventRows = await Promise.all(allEvents.map(async (e, idx) => {
       const regs = await Registration.find({ eventId: e._id });
@@ -1121,7 +1175,7 @@ router.put("/branches/:id/semesters", async (req, res) => {
   try {
     const { totalSemesters, activeSemesters } = req.body;
     let semList = Array.isArray(activeSemesters)
-      ? activeSemesters.map(Number).filter(n => n >= 1 && n <= 8).sort((a,b) => a - b)
+      ? activeSemesters.map(Number).filter(n => n >= 1 && n <= 8).sort((a, b) => a - b)
       : [];
 
     let count = Number(totalSemesters);
@@ -1151,7 +1205,7 @@ router.post("/branches/bulk-set-semesters", async (req, res) => {
   try {
     const { totalSemesters, activeSemesters } = req.body;
     let semList = Array.isArray(activeSemesters)
-      ? activeSemesters.map(Number).filter(n => n >= 1 && n <= 8).sort((a,b) => a - b)
+      ? activeSemesters.map(Number).filter(n => n >= 1 && n <= 8).sort((a, b) => a - b)
       : [1, 2, 3, 4, 5, 6, 7, 8];
 
     let count = Number(totalSemesters) || semList.length || 8;

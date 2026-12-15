@@ -1943,10 +1943,6 @@
         <span class="icon">📅</span><span>Branch Events</span>
       </div>
 
-      <div class="menu-item" id="navCoordinatorSemesters" onclick="showTab('coordSemesters')" style="display: none;">
-        <span class="icon">📚</span><span>Manage Semesters</span>
-      </div>
-
 
       <div class="menu-item" onclick="showTab('profile')">
         <span class="icon">👤</span><span>My Profile</span>
@@ -4103,129 +4099,6 @@
       </div>
     </div>
 
-    <!-- ---------------- MANAGE SEMESTERS TAB (COORDINATOR) ---------------- -->
-    <div id="coordSemesters" class="tab-content">
-      <div class="top-bar"
-        style="display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0F4C81,#1E88E5);border-radius:20px;padding:22px 32px;margin-bottom:28px;box-shadow:0 4px 20px rgba(15,76,129,0.2);">
-        <div>
-          <div style="font-size:24px;font-weight:800;color:white;">📚 Manage Branch Semesters</div>
-          <div style="font-size:13px;color:#86efac;margin-top:4px;">
-            Activate academic semesters for your assigned branches &amp; academic years.
-          </div>
-        </div>
-        <div
-          style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);color:white;padding:8px 18px;border-radius:20px;font-size:13px;font-weight:600;"
-          id="coordSemBadge">
-          Coordinator Access
-        </div>
-      </div>
-
-      <div class="table-box"
-        style="background:white;border:1px solid var(--border);border-radius:16px;padding:28px;margin-bottom:24px;box-shadow:0 2px 8px rgba(15,76,129,0.06);max-width:850px;">
-        <h3 style="font-size:18px;font-weight:700;color:var(--blue-dark);margin-bottom:8px;">
-          Configure Active Semesters
-        </h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:24px;line-height:1.6;">
-          Select a branch and academic year below. Enabling a semester (e.g. <strong>Sem 5</strong>) makes that semester
-          block visible in students' <strong>My Scores</strong> dashboard, and allows students to credit event points to
-          that semester upon event registration.
-        </p>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:22px;">
-          <div>
-            <label
-              style="display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">
-              1. Select Branch
-            </label>
-            <select id="coordSemBranchSelect" onchange="onCoordBranchYearChange()"
-              style="width:100%;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:#f8fafc;font-size:14px;outline:none;">
-            </select>
-          </div>
-          <div>
-            <label
-              style="display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">
-              2. Select Academic Year
-            </label>
-            <select id="coordSemYearSelect" onchange="onCoordBranchYearChange()"
-              style="width:100%;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:#f8fafc;font-size:14px;outline:none;">
-              <option value="1">1st Year (Typical: Sems 1, 2)</option>
-              <option value="2">2nd Year (Typical: Sems 3, 4)</option>
-              <option value="3" selected>3rd Year (Typical: Sems 5, 6)</option>
-              <option value="4">4th Year (Typical: Sems 7, 8)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="margin-bottom:24px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <label style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;">
-              3. Enable Active Semesters for this Branch &amp; Year
-            </label>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" onclick="setCoordSemesterPreset('odd')"
-                style="font-size:11px;padding:4px 10px;background:#f1f5f9;color:var(--text);border:1px solid var(--border);cursor:pointer;">Select
-                Odd</button>
-              <button type="button" class="btn btn-sm" onclick="setCoordSemesterPreset('even')"
-                style="font-size:11px;padding:4px 10px;background:#f1f5f9;color:var(--text);border:1px solid var(--border);cursor:pointer;">Select
-                Even</button>
-              <button type="button" class="btn btn-sm" onclick="setCoordSemesterPreset('allYear')"
-                style="font-size:11px;padding:4px 10px;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;cursor:pointer;">Year
-                Default</button>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:12px;">
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck1" value="1"> Sem 1
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck2" value="2"> Sem 2
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck3" value="3"> Sem 3
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck4" value="4"> Sem 4
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck5" value="5"> Sem 5
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck6" value="6"> Sem 6
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck7" value="7"> Sem 7
-            </label>
-            <label
-              style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="coordSemCheck8" value="8"> Sem 8
-            </label>
-          </div>
-        </div>
-
-        <div
-          style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:14px 18px;margin-bottom:24px;font-size:13px;color:#1e40af;">
-          💡 <strong>Real-time Effect:</strong> Students belonging to the selected Branch and Academic Year will
-          immediately see all checked semesters in their <strong>My Scores</strong> dashboard, and can select these
-          semesters during event registration to assign scores.
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:12px;">
-          <button type="button" class="btn btn-primary" onclick="saveCoordinatorSemesters()"
-            style="padding:12px 28px;font-size:14px;font-weight:700;">
-            💾 Save Semester Configuration
-          </button>
-        </div>
-      </div>
-    </div>
-
     <script>
 
 
@@ -4264,11 +4137,9 @@
         const isCoord = Boolean(currentFaculty && (currentFaculty.isCoordinator === true || currentFaculty.isCoordinator === 'true'));
         const navStudents = document.getElementById('navStudents');
         const navBranchEvents = document.getElementById('navBranchEvents');
-        const navCoordSem = document.getElementById('navCoordinatorSemesters');
 
         if (navStudents) navStudents.style.display = isCoord ? 'flex' : 'none';
         if (navBranchEvents) navBranchEvents.style.display = isCoord ? 'flex' : 'none';
-        if (navCoordSem) navCoordSem.style.display = isCoord ? 'flex' : 'none';
       }
 
       document.addEventListener('DOMContentLoaded', async () => {
@@ -4671,7 +4542,7 @@
 
 
       function showTab(tabName) {
-        if ((tabName === 'students' || tabName === 'branchEvents' || tabName === 'coordSemesters') && (!currentFaculty || !(currentFaculty.isCoordinator === true || currentFaculty.isCoordinator === 'true'))) {
+        if ((tabName === 'students' || tabName === 'branchEvents') && (!currentFaculty || !(currentFaculty.isCoordinator === true || currentFaculty.isCoordinator === 'true'))) {
           showPopup('⚠️', 'Access Denied', 'Only branch coordinators can access this section.', 'error');
           showTab('home');
           return;
@@ -4704,7 +4575,6 @@
         if (tabName === 'otherCerts') ocFacultyInit();
 
         if (tabName === 'students') loadFacultyBranchStudents();
-        if (tabName === 'coordSemesters') initCoordinatorSemesters();
         if (tabName === 'branchEvents') loadFacultyBranchEvents();
       }
 
@@ -11207,106 +11077,6 @@
     </div>
 
 
-    <script>
-      // ── COORDINATOR SEMESTER MANAGEMENT ──────────────────────
-      async function initCoordinatorSemesters() {
-        if (!currentFaculty) currentFaculty = JSON.parse(localStorage.getItem('facultyData')) || JSON.parse(localStorage.getItem('user'));
-        if (!currentFaculty) return;
-        const branchSelect = document.getElementById('coordSemBranchSelect');
-        if (!branchSelect) return;
-
-        let branches = [];
-        if (Array.isArray(currentFaculty.coordinatorBranches) && currentFaculty.coordinatorBranches.length) {
-          branches = currentFaculty.coordinatorBranches;
-        } else if (currentFaculty.coordinatorBranch) {
-          branches = currentFaculty.coordinatorBranch.split(',').map(b => b.trim()).filter(Boolean);
-        } else if (currentFaculty.department) {
-          branches = [currentFaculty.department.trim()];
-        }
-        if (!branches.length) branches = ['CSE'];
-
-        branchSelect.innerHTML = branches.map(b => `<option value="${b}">${b}</option>`).join('');
-        await onCoordBranchYearChange();
-      }
-
-      async function onCoordBranchYearChange() {
-        const branchSelect = document.getElementById('coordSemBranchSelect');
-        const yearSelect = document.getElementById('coordSemYearSelect');
-        if (!branchSelect || !yearSelect) return;
-
-        const branch = branchSelect.value;
-        const year = yearSelect.value;
-        if (!branch || !year) return;
-
-        try {
-          const res = await fetch(`/api/faculty/coordinator-semesters?branch=${encodeURIComponent(branch)}&year=${encodeURIComponent(year)}`);
-          const data = await res.json();
-          const active = Array.isArray(data.activeSemesters) ? data.activeSemesters : [];
-
-          for (let s = 1; s <= 8; s++) {
-            const chk = document.getElementById(`coordSemCheck${s}`);
-            if (chk) chk.checked = active.includes(s);
-          }
-        } catch (e) {
-          console.error('Error loading coordinator semester settings:', e);
-        }
-      }
-
-      function setCoordSemesterPreset(type) {
-        const yearSelect = document.getElementById('coordSemYearSelect');
-        const yNum = Number(yearSelect ? yearSelect.value : 1) || 1;
-        const yearSems = [(yNum * 2) - 1, yNum * 2];
-
-        for (let s = 1; s <= 8; s++) {
-          const chk = document.getElementById(`coordSemCheck${s}`);
-          if (!chk) continue;
-          if (type === 'odd') chk.checked = (s % 2 === 1);
-          else if (type === 'even') chk.checked = (s % 2 === 0);
-          else if (type === 'allYear') chk.checked = yearSems.includes(s);
-        }
-      }
-
-      async function saveCoordinatorSemesters() {
-        const branchSelect = document.getElementById('coordSemBranchSelect');
-        const yearSelect = document.getElementById('coordSemYearSelect');
-        if (!branchSelect || !yearSelect) return;
-
-        const branch = branchSelect.value;
-        const year = yearSelect.value;
-        if (!branch || !year) return;
-
-        const activeSemesters = [];
-        for (let s = 1; s <= 8; s++) {
-          const chk = document.getElementById(`coordSemCheck${s}`);
-          if (chk && chk.checked) activeSemesters.push(s);
-        }
-
-        try {
-          const res = await fetch('/api/faculty/coordinator-semesters', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              branch,
-              year,
-              activeSemesters,
-              facultyId: currentFaculty._id || currentFaculty.facultyId || ''
-            })
-          });
-          const d = await res.json();
-          if (res.ok) {
-            window._coordActiveSemsCache = {};
-            window._cachedActiveSemestersMap = null;
-            window._cachedActiveSemMapTs = 0;
-            showPopup('✅', 'Semesters Saved', d.message || 'Semester configuration saved successfully!');
-          } else {
-            showPopup('❌', 'Error', d.message || 'Failed to save semesters');
-          }
-        } catch (err) {
-          console.error('Error saving semesters:', err);
-          showPopup('❌', 'Error', 'Network error saving semester settings');
-        }
-      }
-    </script>
 </body>
 
 </html>

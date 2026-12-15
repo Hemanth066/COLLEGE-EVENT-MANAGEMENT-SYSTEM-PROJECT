@@ -1704,6 +1704,53 @@ function openPromoteModal() {
   if (!modal) return;
   modal.style.display = 'flex';
   updatePromotePreview();
+  syncPromoteSemesterCheckboxes();
+}
+
+function getCumulativeSemsForYear(yr) {
+  const n = String(yr).toLowerCase().includes('grad') ? 4 : Math.min(4, Math.max(1, Number(yr) || 1));
+  return Array.from({ length: n * 2 }, (_, idx) => idx + 1);
+}
+
+function syncPromoteSemesterCheckboxes() {
+  const currentYear = document.getElementById('pmCurrentYearSelect')?.value || 'ALL';
+  const targetYear = document.getElementById('pmTargetYearSelect')?.value || 'NEXT';
+  const hint = document.getElementById('pmSemHint');
+
+  let defaultSems = [1, 2, 3, 4, 5, 6, 7, 8];
+  let hintText = '';
+
+  if (targetYear === 'NEXT') {
+    if (currentYear === 'ALL') {
+      defaultSems = [1, 2, 3, 4, 5, 6, 7, 8];
+      hintText = 'Each promoted year automatically enables cumulative semesters: Year 2 → Sem 1–4, Year 3 → Sem 1–6, Year 4 → Sem 1–8.';
+    } else {
+      const nextYr = Math.min(4, (Number(currentYear) || 1) + 1);
+      defaultSems = getCumulativeSemsForYear(nextYr);
+      hintText = `Year ${currentYear} → ${Number(currentYear) >= 4 ? 'Graduated' : 'Year ' + nextYr}: Semesters ${defaultSems.join(', ')} will be enabled.`;
+    }
+  } else if (targetYear === 'PREVIOUS') {
+    if (currentYear === 'ALL') {
+      defaultSems = [1, 2, 3, 4, 5, 6, 7, 8];
+      hintText = 'Each reversed year automatically enables cumulative semesters: Year 1 → Sem 1–2, Year 2 → Sem 1–4, Year 3 → Sem 1–6.';
+    } else {
+      const prevYr = Math.max(1, (Number(currentYear) || 2) - 1);
+      defaultSems = getCumulativeSemsForYear(prevYr);
+      hintText = `Year ${currentYear} → Year ${prevYr}: Semesters ${defaultSems.join(', ')} will be enabled.`;
+    }
+  } else {
+    defaultSems = getCumulativeSemsForYear(targetYear);
+    hintText = `Target ${targetYear === 'Graduated' ? 'Graduated' : 'Year ' + targetYear}: Semesters ${defaultSems.join(', ')} will be enabled.`;
+  }
+
+  for (let s = 1; s <= 8; s++) {
+    const chk = document.getElementById(`pmSemCheck${s}`);
+    if (chk) {
+      chk.checked = defaultSems.includes(s);
+      chk.disabled = (currentYear === 'ALL' && (targetYear === 'NEXT' || targetYear === 'PREVIOUS'));
+    }
+  }
+  if (hint) hint.textContent = hintText;
 }
 
 function closePromoteModal() {
@@ -1754,6 +1801,12 @@ async function executePromoteYears() {
   const currentYear = document.getElementById('pmCurrentYearSelect').value;
   const targetYear = document.getElementById('pmTargetYearSelect').value;
 
+  const enabledSemesters = [];
+  for (let s = 1; s <= 8; s++) {
+    const chk = document.getElementById(`pmSemCheck${s}`);
+    if (chk && chk.checked) enabledSemesters.push(s);
+  }
+
   let branchLabel = branch === 'ALL' ? 'ALL Branches' : `${branch} Branch`;
   let yearLabel = currentYear === 'ALL' ? 'ALL Years' : `Year ${currentYear}`;
   let targetLabel = targetYear === 'NEXT' ? 'Next Academic Year (+1)' : (targetYear === 'PREVIOUS' ? 'Previous Academic Year (-1)' : (targetYear === 'Graduated' ? 'Graduated Status' : `Year ${targetYear}`));
@@ -1770,10 +1823,14 @@ async function executePromoteYears() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Executing...'; }
 
   try {
+    const payload = { branch, currentYear, targetYear };
+    if (!(currentYear === 'ALL' && (targetYear === 'NEXT' || targetYear === 'PREVIOUS'))) {
+      payload.enabledSemesters = enabledSemesters;
+    }
     const res = await fetch('/api/admin/students/promote-years', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ branch, currentYear, targetYear })
+      body: JSON.stringify(payload)
     });
 
     const contentType = res.headers.get('content-type') || '';

@@ -169,7 +169,8 @@ router.post("/coordinator-upload-marks", async (req, res) => {
       const sBranch = String(student.branch || '').trim().toUpperCase();
       const sYearNum = (String(student.year || '1').match(/\d+/) || ['1'])[0];
       const semKey = sBranch + '_' + sYearNum;
-      const defaultSems = [ (Number(sYearNum) * 2) - 1, Number(sYearNum) * 2 ];
+      const yrInt = Math.min(4, Math.max(1, Number(sYearNum) || 1));
+      const defaultSems = Array.from({ length: yrInt * 2 }, (_, idx) => idx + 1);
       const activeSemesters = (semSettingMap[semKey] && semSettingMap[semKey].length)
         ? semSettingMap[semKey]
         : defaultSems;
@@ -796,8 +797,8 @@ router.get("/coordinator-semesters", async (req, res) => {
     if (!branch) return res.status(400).json({ message: "Branch is required" });
 
     const yNum = parseYearDigit(rawYear);
-    const n = Number(yNum) || 1;
-    const defaultSems = [ (n * 2) - 1, n * 2 ];
+    const n = Math.min(4, Math.max(1, Number(yNum) || 1));
+    const defaultSems = Array.from({ length: n * 2 }, (_, idx) => idx + 1);
 
     const setting = await SemesterSetting.findOne({
       branch,
@@ -876,8 +877,8 @@ router.get("/active-semesters", async (req, res) => {
     const branch = String(req.query.branch || '').trim().toUpperCase();
     const rawYear = String(req.query.year || '1').trim();
     const yNum = parseYearDigit(rawYear);
-    const n = Number(yNum) || 1;
-    const defaultSems = [ (n * 2) - 1, n * 2 ];
+    const n = Math.min(4, Math.max(1, Number(yNum) || 1));
+    const defaultSems = Array.from({ length: n * 2 }, (_, idx) => idx + 1);
 
     if (!branch) {
       return res.json({ activeSemesters: defaultSems });

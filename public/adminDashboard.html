@@ -1597,7 +1597,7 @@
         <!-- Filter 2: Current Year Selection -->
         <div>
           <label style="font-weight:700;font-size:13px;color:var(--text);display:block;margin-bottom:6px;">2. Select Current Year Group</label>
-          <select id="pmCurrentYearSelect" onchange="updatePromotePreview()" style="width:100%;padding:10px 14px;border-radius:10px;border:1.5px solid #cbd5e1;font-size:13px;font-family:'Poppins',sans-serif;outline:none;">
+          <select id="pmCurrentYearSelect" onchange="updatePromotePreview(); syncPromoteSemesterCheckboxes();" style="width:100%;padding:10px 14px;border-radius:10px;border:1.5px solid #cbd5e1;font-size:13px;font-family:'Poppins',sans-serif;outline:none;">
             <option value="ALL">🎓 All Academic Years (1st, 2nd, 3rd &amp; 4th Years)</option>
             <option value="1">1st Year Students Only</option>
             <option value="2">2nd Year Students Only</option>
@@ -1609,7 +1609,7 @@
         <!-- Filter 3: Action / Target Year -->
         <div>
           <label style="font-weight:700;font-size:13px;color:var(--text);display:block;margin-bottom:6px;">3. Target Promotion Action</label>
-          <select id="pmTargetYearSelect" style="width:100%;padding:10px 14px;border-radius:10px;border:1.5px solid #cbd5e1;font-size:13px;font-family:'Poppins',sans-serif;outline:none;">
+          <select id="pmTargetYearSelect" onchange="syncPromoteSemesterCheckboxes()" style="width:100%;padding:10px 14px;border-radius:10px;border:1.5px solid #cbd5e1;font-size:13px;font-family:'Poppins',sans-serif;outline:none;">
             <option value="NEXT">🚀 Promote to Next Academic Year (+1 Year)</option>
             <option value="PREVIOUS">⏪ Reverse / Demote to Previous Academic Year (-1 Year)</option>
             <option value="1">Set Year to 1st Year (1)</option>
@@ -1618,6 +1618,38 @@
             <option value="4">Set Year to 4th Year (4)</option>
             <option value="Graduated">Set Status to Graduated</option>
           </select>
+        </div>
+
+        <!-- Filter 4: Cumulative Semester Checkboxes -->
+        <div>
+          <label style="font-weight:700;font-size:13px;color:var(--text);display:block;margin-bottom:6px;">4. Enable Semesters (Auto-Selected by Year)</label>
+          <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:8px;">
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck1" value="1"> Sem 1
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck2" value="2"> Sem 2
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck3" value="3"> Sem 3
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck4" value="4"> Sem 4
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck5" value="5"> Sem 5
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck6" value="6"> Sem 6
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck7" value="7"> Sem 7
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="pmSemCheck8" value="8"> Sem 8
+            </label>
+          </div>
+          <div id="pmSemHint" style="font-size:11px;color:var(--muted);margin-top:6px;"></div>
         </div>
 
         <!-- Real-time Preview Badge -->
